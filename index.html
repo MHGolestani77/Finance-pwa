@@ -49,6 +49,10 @@
         input,select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--b);background:var(--bg);color:var(--t);outline:none}input:focus,select:focus{border-color:var(--a);box-shadow:0 0 0 3px rgba(217,164,65,.25)}
         #lk{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:28px;background:linear-gradient(160deg,#0b1b33,#14294a);color:#fff}
         #lk[hidden]{display:none}#lk h2{margin:0;font-size:22px}#lk input{max-width:280px;text-align:center}
+        input[readonly]{cursor:pointer}#cal{padding-top:14px}.cal-h{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:10px}.cal-h b{flex:1;text-align:center;font-size:16px;font-weight:800}
+        .cal-h .nav-sq{width:38px;height:38px;font-size:15px;font-weight:700}.cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.cal-g i{font-style:normal;font-size:11px;font-weight:700;color:var(--m);padding:4px 0}
+        .cal-g button{aspect-ratio:1;border:0;border-radius:50%;background:transparent;font-size:14px;font-weight:600;color:var(--t)}.cal-g button.fr{color:var(--r)}.cal-g button.td{box-shadow:inset 0 0 0 1.5px var(--a)}.cal-g button.on{background:var(--p);color:var(--on);box-shadow:none}.cal-g button:active{transform:scale(.9)}
+        .cal-f{display:flex;gap:8px;margin-top:14px}.cal-f button{flex:1}
         .tag{font-size:11px;font-weight:700;padding:2px 10px;border-radius:999px;background:var(--bg);border:1px solid var(--b)}.tag.pos{background:color-mix(in srgb,var(--g) 14%,transparent);border-color:transparent}.tag.neg{background:color-mix(in srgb,var(--r) 14%,transparent);border-color:transparent}h4{margin:18px 0 8px}
     </style></head><body>
 <header>
@@ -79,8 +83,9 @@
     </div>
 </dialog>
 <dialog id="dlg"></dialog>
+<dialog id="cal" class="sheet" aria-label="انتخاب تاریخ"></dialog>
 <div id="lk" hidden><h2>🔒 برنامه قفل است</h2><input id="lp" type="password" placeholder="رمز ورود" onkeydown="if(event.key==='Enter')unlock()"><button class="b" onclick="unlock()">ورود</button><div id="lm" class="neg"></div></div>
-<script src="calc.js"></script>
+<script src="calc.js"></script><script src="jdate.js"></script>
 <script>
     document.documentElement.dataset.th=localStorage.th||'';
     const $=s=>document.querySelector(s),PD='۰۱۲۳۴۵۶۷۸۹',fd=s=>localStorage.dg==='en'?String(s):String(s).replace(/\d/g,d=>PD[d]);
@@ -105,7 +110,12 @@
     let D={},vm=CUR,tab='dash';
     const esc=C.esc,OK=C.OK;
     async function load(){for(const s of S)D[s]=(await DB.all(s)).filter(r=>r&&OK.test(r.id)).map(r=>{const o={};for(const k in r)o[k]=k==='id'?r[k]:esc(r[k]);return o})}
-    const today=()=>new Date().toISOString().slice(0,10);
+    const p2=n=>String(n).padStart(2,'0'),today=()=>{const d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
+    // تاریخ‌ها داخلی میلادی (ISO) ذخیره می‌شوند؛ نمایش و ورود همه‌جا شمسی است
+    const jd=(iso,ascii)=>{const q=String(iso||'').split('-').map(Number);if(q.length!==3||q.some(isNaN))return iso||'';const j=J.toJ(q[0],q[1],q[2]),t=j.jy+'/'+p2(j.jm)+'/'+p2(j.jd);return ascii?t:fd(t)};
+    const isoOf=t=>{t=String(t||'').trim().replace(/[۰-۹]/g,d=>PD.indexOf(d)).replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632);if(!t)return'';const q=t.split(/[\/\-.\s]+/).map(Number);if(q.length!==3||q.some(x=>!Number.isInteger(x)))return null;let[y,m,d]=q;
+        if(y>=1700){const dt=new Date(y,m-1,d);return dt.getMonth()===m-1&&dt.getDate()===d?y+'-'+p2(m)+'-'+p2(d):null}
+        if(y<1200||y>1700||m<1||m>12||d<1||d>J.len(y,m))return null;const g=J.toG(y,m,d);return g.gy+'-'+p2(g.gm)+'-'+p2(g.gd)};
     const gm=()=>D.months.find(x=>x.id===vm)||{id:vm,aed:0,irt:0,rate:0,snap:{},arch:0,date:'',trk:1};
     async function ctx(){const m=gm(),rate=m.rate||0;
         if(!m.arch&&m.irt){const nb=Object.keys(m.snap).length;C.snapshot(D.commits,m.irt,rate,m.snap);if(Object.keys(m.snap).length!==nb){await DB.put('months',m);await load()}}
@@ -120,9 +130,19 @@
         const fc=isCur?C.forecast({budget:base+other-sm.total-loansAmt,spent:varSpent,day:NOW.d,dim:dim()}):{ok:false};
         return{m,rate,txs,pays,items,other,varSpent,sm,fc,ex,loansAmt,sals,rcv,base}}
     // ---------- UI ----------
-    function form(title,fields,cb){const d=$('#dlg');d.innerHTML=`<form method="dialog"><h3>${title}</h3>`+fields.map(f=>`<label>${f.l}</label>`+(f.o?`<select name="${f.k}">${f.o.map(([v,t])=>`<option value="${v}" ${v==f.v?'selected':''}>${t}</option>`).join('')}</select>`:`<input name="${f.k}" ${f.t==='p'?'type="password"':f.t==='date'?'type="date"':'inputmode="'+(f.t==='n'?'decimal':'text')+'"'} value="${f.v??''}">`)).join('')+
+    // ---------- انتخاب‌گر تاریخ شمسی ----------
+    let CAL=null;
+    function pickDate(inp){const q=(isoOf(inp.value)||today()).split('-').map(Number),j=J.toJ(q[0],q[1],q[2]);CAL={inp,y:j.jy,m:j.jm,s:j.jy+'/'+j.jm+'/'+j.jd};calDraw();const c=$('#cal');if(!c.open)c.showModal()}
+    function calDraw(){const{y,m,s}=CAL,n=J.len(y,m),g=J.toG(y,m,1),off=(new Date(g.gy,g.gm-1,g.gd).getDay()+1)%7,t=today().split('-').map(Number),tj=J.toJ(t[0],t[1],t[2]),ts=tj.jy+'/'+tj.jm+'/'+tj.jd;
+        let h=`<div class="handle"></div><div class="cal-h"><button type="button" class="nav-sq" onclick="calGo(0,-1)" aria-label="سال قبل">«</button><button type="button" class="nav-sq" onclick="calGo(-1)" aria-label="ماه قبل"><svg viewBox="0 0 24 24" width="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button><b>${MN[m-1]} ${fd(y)}</b><button type="button" class="nav-sq" onclick="calGo(1)" aria-label="ماه بعد"><svg viewBox="0 0 24 24" width="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button><button type="button" class="nav-sq" onclick="calGo(0,1)" aria-label="سال بعد">»</button></div><div class="cal-g">`+'شنبه یک دو سه چهار پنج جمعه'.split(' ').map((d,i)=>`<i>${['ش','ی','د','س','چ','پ','ج'][i]}</i>`).join('');
+        for(let i=0;i<off;i++)h+='<span></span>';
+        for(let d=1;d<=n;d++){const k=y+'/'+m+'/'+d;h+=`<button type="button" class="${(off+d-1)%7===6?'fr ':''}${k===ts?'td ':''}${k===s?'on':''}" onclick="calSet(${d})">${fd(d)}</button>`}
+        $('#cal').innerHTML=h+`</div><div class="cal-f"><button type="button" class="b s" onclick="calSet(0)">امروز</button><button type="button" class="b s" onclick="$('#cal').close()">بستن</button></div>`}
+    function calGo(dm,dy=0){let y=CAL.y+dy,m=CAL.m+dm;if(m>12){m=1;y++}if(m<1){m=12;y--}CAL.y=y;CAL.m=m;calDraw()}
+    function calSet(d){let y=CAL.y,m=CAL.m;if(!d){const t=today().split('-').map(Number),j=J.toJ(t[0],t[1],t[2]);y=j.jy;m=j.jm;d=j.jd}CAL.inp.value=fd(y+'/'+p2(m)+'/'+p2(d));$('#cal').close()}
+    function form(title,fields,cb){const d=$('#dlg');d.innerHTML=`<form method="dialog"><h3>${title}</h3>`+fields.map(f=>`<label>${f.l}</label>`+(f.o?`<select name="${f.k}">${f.o.map(([v,t])=>`<option value="${v}" ${v==f.v?'selected':''}>${t}</option>`).join('')}</select>`:`<input name="${f.k}" ${f.t==='p'?'type="password"':f.t==='date'?'inputmode="none" readonly onclick="pickDate(this)" dir="ltr" autocomplete="off" placeholder="'+fd('1405/01/01')+'"':'inputmode="'+(f.t==='n'?'decimal':'text')+'"'} value="${f.t==='date'?jd(f.v):f.v??''}">`)).join('')+
         `<div style="display:flex;gap:8px;margin-top:14px"><button class="b" value="ok">ثبت</button><button class="b s" value="x">انصراف</button></div></form>`;
-        d.querySelector('form').onsubmit=async e=>{if(e.submitter.value!=='ok')return;const o={};new FormData(e.target).forEach((v,k)=>o[k]=v);await cb(o);await render()};d.showModal()}
+        d.querySelector('form').onsubmit=async e=>{if(e.submitter.value!=='ok')return;const o={};new FormData(e.target).forEach((v,k)=>o[k]=v);for(const f of fields)if(f.t==='date'){const v=isoOf(o[f.k]);if(v===null){e.preventDefault();return alert('تاریخ نامعتبر است؛ مثل '+fd('1405/09/14'))}o[f.k]=v}await cb(o);await render()};d.showModal()}
     const conf=m=>confirm(m);
     const TABS=[['dash','داشبورد'],['inc','حقوق'],['com','تعهدات'],['loan','وام'],['tx','تراکنش'],['acc','حساب'],['bud','بودجه'],['rep','گزارش'],['bk','بکاپ']];
     const go=n=>{vm=shift(vm,n);render()};
@@ -150,13 +170,13 @@
         if(tab==='com')h=c.items.map(i=>{const late=vm===CUR&&i.day&&NOW.d>i.day,s=st[C.status(i.amount,i.paid,late)];return`<div class="card"><div class="row" style="border:0"><b>${i.title}</b><span class="tag ${s[1]}">${s[0]}</span></div><div class="k">مبلغ ${fa(i.amount)} · پرداخت‌شده ${fa(i.paid)} · مانده ${fa(Math.max(0,i.amount-i.paid))}</div><div style="margin-top:8px"><button class="b" onclick="pay('${i.id}',${Math.max(0,i.amount-i.paid)})">ثبت پرداخت</button></div></div>`}).join('')+
             `<button class="b" onclick="addCom()">+ تعهد جدید</button><h4>تعریف تعهدات</h4>`+D.commits.map(x=>`<div class="row"><span>${x.title} ${x.type==='pct'?fd(x.pct)+'٪':fa(x.amount)}</span><span><button class="b s" onclick="addCom('${x.id}')">✎</button> <button class="b s" onclick="delCom('${x.id}')">حذف</button></span></div>`).join('');
         if(tab==='tx'){const all=[...c.txs.map(t=>({...t,k:'t'})),...c.sals.map(x=>({...x,k:'s',type:'sal',title:'دریافت حقوق'+(D.accts.find(a=>a.id===x.acct)?' ← '+D.accts.find(a=>a.id===x.acct).name:''),cur:'IRT'})),...c.pays.map(p=>({...p,k:'p',type:'pay',title:'پرداخت تعهد: '+(D.commits.find(x=>x.id===p.cid)||{}).title,cur:'IRT',date:p.date}))].sort((a,b)=>b.date<a.date?-1:1);
-            h=`<input placeholder="جست‌وجو..." oninput="document.querySelectorAll('.tr').forEach(e=>e.hidden=!e.textContent.includes(this.value))">`+all.map(t=>`<div class="row tr"><span>${t.title}<div class="k">${t.date} ${t.cat||''}</div></span><span class="${t.type==='income'||t.type==='sal'?'pos':''}">${t.type==='income'||t.type==='sal'?'+':t.type==='expense'||t.type==='pay'?'−':'⇄'}${fa(t.amount)} ${t.cur==='AED'?'د':'ت'} ${t.k==='t'&&'income expense'.includes(t.type)?`<button class="b s" onclick="quick('${t.id}')">✎</button>`:''}<button class="b s" onclick="${t.k==='t'?'delTx':t.k==='s'?'delSal':'delPay'}('${t.id}')">×</button></span></div>`).join('')}
+            h=`<input placeholder="جست‌وجو..." oninput="document.querySelectorAll('.tr').forEach(e=>e.hidden=!e.textContent.includes(this.value))">`+all.map(t=>`<div class="row tr"><span>${t.title}<div class="k">${jd(t.date)} ${t.cat||''}</div></span><span class="${t.type==='income'||t.type==='sal'?'pos':''}">${t.type==='income'||t.type==='sal'?'+':t.type==='expense'||t.type==='pay'?'−':'⇄'}${fa(t.amount)} ${t.cur==='AED'?'د':'ت'} ${t.k==='t'&&'income expense'.includes(t.type)?`<button class="b s" onclick="quick('${t.id}')">✎</button>`:''}<button class="b s" onclick="${t.k==='t'?'delTx':t.k==='s'?'delSal':'delPay'}('${t.id}')">×</button></span></div>`).join('')}
         if(tab==='loan')h=D.loans.map(l=>{const ps=D.lpays.filter(p=>p.loan===l.id).sort((a,b)=>b.date<a.date?-1:1),paid=ps.reduce((s,p)=>s+p.amount,0),cnt=ps.filter(p=>!p.early).length,u=l.cur==='AED'?'درهم':'تومان';
             const dn=!l.settled&&vm===CUR&&l.day&&!ps.some(p=>mk(jp(new Date(p.date+'T12:00')))===CUR)?(NOW.d>l.day?'سررسید گذشته':l.day-NOW.d<=3?'نزدیک سررسید':''):'';
             return`<div class="card"><div class="row" style="border:0"><b>${l.title}</b><span class="tag ${l.settled?'pos':dn==='سررسید گذشته'?'neg':''}">${l.settled?'تسویه شد':dn||'فعال'}</span></div><div class="k">قسط ${fa(l.inst)} ${u} · پرداخت‌شده ${fd(cnt)} از ${fd(l.n)} · اقساط باقی‌مانده ${fd(Math.max(0,l.n-cnt))}</div><div class="v">مانده بدهی: ${fa(Math.max(0,l.total-paid))} ${u}</div>
   ${l.settled?'':`<div style="margin-top:8px"><button class="b" onclick="payLoan('${l.id}')">ثبت قسط</button> <button class="b s" onclick="payLoan('${l.id}',1)">تسویه زودتر</button></div>`}
   <div style="margin-top:8px"><button class="b s" onclick="addLoan('${l.id}')">ویرایش</button> <button class="b s" onclick="delLoan('${l.id}')">حذف</button></div>
-  ${ps.map(p=>`<div class="row"><span class="k">${p.date}${p.early?' (تسویه زودتر)':''}</span><span>${fa(p.amount)} <button class="b s" onclick="delLpay('${p.id}','${l.id}')">×</button></span></div>`).join('')}</div>`}).join('')+`<button class="b" onclick="addLoan()">+ وام جدید</button><p class="k">وام را همزمان به‌عنوان «تعهد» تعریف نکنید تا دوبار حساب نشود.</p>`;
+  ${ps.map(p=>`<div class="row"><span class="k">${jd(p.date)}${p.early?' (تسویه زودتر)':''}</span><span>${fa(p.amount)} <button class="b s" onclick="delLpay('${p.id}','${l.id}')">×</button></span></div>`).join('')}</div>`}).join('')+`<button class="b" onclick="addLoan()">+ وام جدید</button><p class="k">وام را همزمان به‌عنوان «تعهد» تعریف نکنید تا دوبار حساب نشود.</p>`;
         if(tab==='bud'){const cs=catSpent(c);BN=[...new Set([...D.budgets.map(b=>b.name),...Object.keys(cs)])];
             h=BN.map((n,i)=>{const b=D.budgets.find(x=>x.name===n),sp=cs[n]||0,l=b?b.limit:0,pc=l?Math.round(sp/l*100):0,t=C.bstat(sp,l);
                 return`<div class="card"><div class="row" style="border:0"><b>${n}</b><span class="tag ${t==='over'?'neg':''}">${!l?'بدون سقف':t==='over'?'عبور از سقف':t==='warn'?'نزدیک سقف':'عادی'}</span></div><div class="bar"><i style="width:${Math.min(100,pc)}%;${t==='over'?'background:var(--r)':''}"></i></div><div class="k">هزینه ${fa(sp)} از ${fa(l)} · مانده ${fa(Math.max(0,l-sp))} · ${fd(pc)}٪</div><button class="b s" onclick="setBud(${i})">تعیین سقف</button></div>`}).join('')+`<button class="b" onclick="setBud()">+ دسته جدید</button><p class="k">سقف‌ها برای همه ماه‌ها یکسان است. هزینه‌ها به تومان تبدیل می‌شوند.</p>`}
@@ -189,7 +209,7 @@
         if(!m.trk)return`<div class="card"><b>دریافت حقوق</b><div class="k">در این ماه کل مبلغ حقوق «دریافت‌شده» فرض می‌شود. با ثبت دریافت، فقط مبلغ واقعاً دریافت‌شده در پول آزاد، گزارش‌ها و موجودی حساب حساب می‌شود.</div>${m.arch?'':`<div style="margin-top:8px"><button class="b" onclick="recvSal()">ثبت دریافت حقوق</button></div>`}</div>`;
         const pend=Math.max(0,m.irt-c.rcv),T={full:['دریافت شد','pos'],partial:['دریافت جزئی',''],none:['دریافت نشده','']}[C.salStatus(m.irt,c.rcv)];
         return`<div class="card"><div class="row" style="border:0"><b>دریافت حقوق</b><span class="tag ${T[1]}">${T[0]}</span></div><div class="row"><span>مبلغ حقوق</span><b>${fa(m.irt)}</b></div><div class="row"><span>دریافت‌شده</span><b class="pos">${fa(c.rcv)}</b></div><div class="row"><span>در انتظار دریافت</span><b>${fa(pend)}</b></div>`+
-            c.sals.slice().sort((a,b)=>b.date<a.date?-1:1).map(x=>{const a=D.accts.find(y=>y.id===x.acct);return`<div class="row"><span class="k">${x.date}${a?' · '+a.name:''}</span><span>${fa(x.amount)} ${m.arch?'':`<button class="b s" onclick="delSal('${x.id}')">×</button>`}</span></div>`}).join('')+
+            c.sals.slice().sort((a,b)=>b.date<a.date?-1:1).map(x=>{const a=D.accts.find(y=>y.id===x.acct);return`<div class="row"><span class="k">${jd(x.date)}${a?' · '+a.name:''}</span><span>${fa(x.amount)} ${m.arch?'':`<button class="b s" onclick="delSal('${x.id}')">×</button>`}</span></div>`}).join('')+
             (m.arch?'':`<div style="margin-top:8px"><button class="b" onclick="recvSal()">ثبت دریافت حقوق</button></div>`)+`</div>`}
     function recvSal(){const m=gm();if(m.arch)return;if(!m.irt)return alert('ابتدا حقوق این ماه را ثبت کنید');
         if(!m.trk&&!conf('از این پس در «'+lbl(vm)+'» فقط حقوق دریافت‌شده‌ی ثبت‌شده در پول آزاد و گزارش‌ها حساب می‌شود. ادامه؟'))return;
@@ -204,9 +224,9 @@
         const nx={on:true,...x,id:id||uid(),title:o.title,type:o.type,pct:num(o.pct),amount:num(o.amount),cur:o.cur,day:num(o.day)};await DB.put('commits',nx);await load();
         const m=gm();if(id&&id in m.snap&&!m.arch&&conf('تغییر روی ماه جاری هم اعمال شود؟ (ماه‌های قبل هرگز تغییر نمی‌کنند)')){m.snap[id]=C.amount(nx,m.irt,m.rate);await DB.put('months',m);await load()}})}
     async function delCom(id){if(!conf('حذف تعریف تعهد؟ ماه‌های ثبت‌شده تغییر نمی‌کنند.'))return;await DB.del('commits',id);await load();render()}
-    function pay(cid,rem){form('ثبت پرداخت',[{k:'a',l:'مبلغ (تومان)',t:'n',v:rem},{k:'d',l:'تاریخ',t:'date',v:new Date().toISOString().slice(0,10)}],async o=>{await DB.put('pays',{id:uid(),cid,month:vm,amount:num(o.a),date:o.d});await load()})}
+    function pay(cid,rem){form('ثبت پرداخت',[{k:'a',l:'مبلغ (تومان)',t:'n',v:rem},{k:'d',l:'تاریخ',t:'date',v:today()}],async o=>{await DB.put('pays',{id:uid(),cid,month:vm,amount:num(o.a),date:o.d});await load()})}
     function quick(id){const t=D.txs.find(x=>x.id===id)||{};form(id?'ویرایش تراکنش':'ثبت سریع',[{k:'type',l:'نوع',v:t.type,o:[['expense','هزینه'],['income','درآمد']]},{k:'title',l:'عنوان',v:t.title},{k:'amount',l:'مبلغ',t:'n',v:t.amount},{k:'cur',l:'ارز',v:t.cur,o:[['IRT','تومان'],['AED','درهم']]},{k:'cat',l:'دسته (خوراک، حمل‌ونقل...)',v:t.cat},
-        {k:'acct',l:'حساب',v:t.acct,o:[['','—'],...D.accts.map(a=>[a.id,a.name])]},{k:'date',l:'تاریخ',t:'date',v:t.date||new Date().toISOString().slice(0,10)}],async o=>{await DB.put('txs',{...t,...o,id:id||uid(),amount:num(o.amount)});await load()})}
+        {k:'acct',l:'حساب',v:t.acct,o:[['','—'],...D.accts.map(a=>[a.id,a.name])]},{k:'date',l:'تاریخ',t:'date',v:t.date||today()}],async o=>{await DB.put('txs',{...t,...o,id:id||uid(),amount:num(o.amount)});await load()})}
     let RG=6,LAST=[];const setRG=v=>{RG=v==='y'?'y':+v;render()};
     function mstat(k){const m=D.months.find(x=>x.id===k)||{aed:0,irt:0,rate:0},rt=m.rate||0,inM=d=>mk(jp(new Date(d+'T12:00')))===k;
         const cp=D.pays.filter(p=>p.month===k).reduce((s,p)=>s+p.amount,0),lp=D.lpays.filter(p=>inM(p.date)).reduce((s,p)=>s+C.toIRT(p.amount,(D.loans.find(l=>l.id===p.loan)||{}).cur,rt),0);
@@ -238,7 +258,7 @@
         form(early?'تسویه زودتر از موعد':'ثبت قسط',[{k:'a',l:'مبلغ ('+(l.cur==='AED'?'درهم':'تومان')+')',t:'n',v:early?Math.max(0,l.total-paid):l.inst},{k:'d',l:'تاریخ',t:'date',v:today()}],async o=>{await DB.put('lpays',{id:uid(),loan:id,amount:num(o.a),date:o.d,early:early?1:0});await load();await chk(id)})}
     async function delLpay(id,lid){if(conf('حذف این پرداخت؟')){await DB.del('lpays',id);await load();await chk(lid);render()}}
     async function delLoan(id){if(!conf('وام و تاریخچه پرداخت‌هایش حذف شود؟'))return;for(const p of D.lpays.filter(p=>p.loan===id))await DB.del('lpays',p.id);await DB.del('loans',id);await load();render()}
-    function ratesCard(){const on=localStorage.ar==='1';return`<div class="card"><b>تاریخچه نرخ درهم (تومان)</b>`+D.rates.slice().sort((a,b)=>b.date<a.date?-1:1).map(x=>`<div class="row"><span>${x.date} · ${fa(x.rate)}<div class="k">${x.src||''}${x.auto?' · خودکار':''}</div></span><span>${gm().arch?'':`<button class="b s" onclick="useRate('${x.id}')">نرخ مبنا</button> `}<button class="b s" onclick="delRate('${x.id}')">×</button></span></div>`).join('')+`<button class="b" onclick="addRate()">+ ثبت نرخ دستی</button></div>
+    function ratesCard(){const on=localStorage.ar==='1';return`<div class="card"><b>تاریخچه نرخ درهم (تومان)</b>`+D.rates.slice().sort((a,b)=>b.date<a.date?-1:1).map(x=>`<div class="row"><span>${jd(x.date)} · ${fa(x.rate)}<div class="k">${x.src||''}${x.auto?' · خودکار':''}</div></span><span>${gm().arch?'':`<button class="b s" onclick="useRate('${x.id}')">نرخ مبنا</button> `}<button class="b s" onclick="delRate('${x.id}')">×</button></span></div>`).join('')+`<button class="b" onclick="addRate()">+ ثبت نرخ دستی</button></div>
 <div class="card"><b>دریافت خودکار نرخ</b><p class="k">وضعیت: ${on?'فعال':'غیرفعال'} · آخرین به‌روزرسانی: ${localStorage.arD||'—'}<br>منبع: ExchangeRate-API (open.er-api.com)؛ نرخ رسمی/بین‌المللی روزانه که ممکن است با نرخ بازار آزاد تفاوت زیادی داشته باشد. نرخ دستی شما همیشه اولویت دارد و نرخ ماه‌های ثبت‌شده هرگز تغییر نمی‌کند. فقط یک درخواست خواندن انجام می‌شود و هیچ داده‌ای از شما ارسال نمی‌شود.</p><button class="b" onclick="togAuto()">${on?'غیرفعال کردن':'فعال کردن'}</button> <button class="b s" onclick="autoRate(1)">به‌روزرسانی دستی</button></div>`}
     function togAuto(){localStorage.ar=localStorage.ar==='1'?'0':'1';render();if(localStorage.ar==='1')autoRate(1)}
     async function autoRate(force){if(localStorage.ar!=='1'||!D.months)return;if(!force&&Date.now()-(+localStorage.arT||0)<432e5)return;localStorage.arT=Date.now();
@@ -253,7 +273,7 @@
     async function delRate(id){if(conf('حذف نرخ از تاریخچه؟ ماه‌های ثبت‌شده تغییر نمی‌کنند.')){await DB.del('rates',id);await load();render()}}
     const accO=()=>D.accts.map(a=>[a.id,a.name+' ('+a.cur+')']);
     function xfer(ex){if(D.accts.length<2)return alert('حداقل دو حساب لازم است');
-        form(ex?'تبدیل ارز':'انتقال بین حساب‌ها',[{k:'from',l:'از حساب',o:accO()},{k:'to',l:'به حساب',o:accO()},{k:'amount',l:'مبلغ خروجی',t:'n'},...(ex?[{k:'amt2',l:'مبلغ دریافتی (ارز مقصد)',t:'n'},{k:'fee',l:'کارمزد (به ارز مبدأ)',t:'n'}]:[]),{k:'date',l:'تاریخ',t:'date',v:new Date().toISOString().slice(0,10)}],async o=>{
+        form(ex?'تبدیل ارز':'انتقال بین حساب‌ها',[{k:'from',l:'از حساب',o:accO()},{k:'to',l:'به حساب',o:accO()},{k:'amount',l:'مبلغ خروجی',t:'n'},...(ex?[{k:'amt2',l:'مبلغ دریافتی (ارز مقصد)',t:'n'},{k:'fee',l:'کارمزد (به ارز مبدأ)',t:'n'}]:[]),{k:'date',l:'تاریخ',t:'date',v:today()}],async o=>{
             const f=D.accts.find(a=>a.id===o.from),t=D.accts.find(a=>a.id===o.to);if(f.id===t.id)return alert('حساب‌ها یکسان است');
             if(!ex&&f.cur!==t.cur)return alert('ارز دو حساب متفاوت است؛ از «تبدیل ارز» استفاده کنید');if(ex&&f.cur===t.cur)return alert('ارز دو حساب یکسان است؛ از «انتقال» استفاده کنید');
             const a=num(o.amount);await DB.put('txs',{id:uid(),type:ex?'exchange':'transfer',title:ex?'تبدیل ارز':'انتقال',from:f.id,to:t.id,amount:a,amt2:ex?num(o.amt2):a,cur:f.cur,date:o.date});
@@ -267,12 +287,12 @@
     async function key(pw,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:200000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
     async function bk(enc,auto){let t=JSON.stringify(await DB.dump());if(enc){const pw=prompt('رمز فایل پشتیبان:');if(!pw)return;const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
         t=JSON.stringify({enc:1,salt:b64(salt),iv:b64(iv),data:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(pw,salt),new TextEncoder().encode(t)))})}
-        dl((auto?'pre-restore-':'backup-')+new Date().toISOString().slice(0,10)+'.json',t);localStorage.lastBk=new Date().toLocaleString('fa-IR');localStorage.lastBkT=Date.now()}
+        dl((auto?'pre-restore-':'backup-')+jd(today(),1).replace(/\//g,'-')+'.json',t);localStorage.lastBk=new Date().toLocaleString('fa-IR');localStorage.lastBkT=Date.now()}
     async function rs(merge){const f=$('#f').files[0];if(!f)return alert('فایل را انتخاب کنید');let o=JSON.parse(await f.text());
         try{if(o.enc){const pw=prompt('رمز فایل:');o=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub(o.iv)},await key(pw,ub(o.salt)),ub(o.data))))}}catch(e){return alert('رمز اشتباه است')}
         if(!S.every(s=>!o[s]||Array.isArray(o[s])))return alert('فایل نامعتبر');if(!conf(merge?'ادغام انجام شود؟':'همه داده‌های فعلی جایگزین شوند؟'))return;
         await bk(0,1);try{await DB.restore(o,merge);await load();alert('بازیابی انجام شد');render()}catch(e){alert('خطا؛ داده قبلی حفظ شد')}}
-    function csv(){const r=[['date','type','title','amount','cur','cat']].concat(D.txs.map(t=>[t.date,t.type,t.title,t.amount,t.cur,t.cat||'']));dl('transactions.csv','\ufeff'+r.map(x=>x.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv')}
+    function csv(){const r=[['date','type','title','amount','cur','cat']].concat(D.txs.map(t=>[jd(t.date,1),t.type,t.title,t.amount,t.cur,t.cat||'']));dl('transactions.csv','\ufeff'+r.map(x=>x.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv')}
 
     // ---------- قفل رمزی ----------
     const hp=async(pw,salt)=>b64(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:200000,hash:'SHA-256'},await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']),256));
@@ -290,6 +310,6 @@
             const sl=crypto.getRandomValues(new Uint8Array(16)),kl=crypto.getRandomValues(new Uint8Array(16));KEY=await key(o.n,kl);await DB.restore(dump,0);
             localStorage.pin=JSON.stringify({s:b64(sl),k:b64(kl),h:await hp(o.n,sl)})}catch(e){KEY=old;alert('خطا؛ داده قبلی حفظ شد')}})}
     document.addEventListener('visibilitychange',()=>{if(document.hidden)localStorage.away=Date.now();else if(Date.now()-(+localStorage.away||0)>6e4)lock()});
-    $('#menu').addEventListener('click',e=>{if(e.target.id==='menu')closeMenu()});
+    $('#menu').addEventListener('click',e=>{if(e.target.id==='menu')closeMenu()});$('#cal').addEventListener('click',e=>{if(e.target.id==='cal')e.target.close()});
     (async()=>{await DB.open();if(!localStorage.pin)await load();if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js');if(localStorage.pin)lock();else render()})();
 </script></body></html>
