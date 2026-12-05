@@ -65,4 +65,5 @@ a.strictEqual(C.remind(1,8,[]),null);a.strictEqual(C.remind(1,9,[]).fire,9);a.st
 a.strictEqual(C.remind(1,14,[9]).fire,14);a.strictEqual(C.remind(1,20,[]).fire,19);a.deepStrictEqual(C.remind(1,20,[]).mark,[9,14,19]);a.strictEqual(C.remind(1,23,[9,14,19]),null);
 a.strictEqual(C.remind(2,9,[]),null);a.strictEqual(C.remind(2,10,[]).fire,10);a.strictEqual(C.remind(2,15,[10]),null);
 a.strictEqual(C.remind(0,12,[]),null);a.strictEqual(C.remind(3,12,[]),null);a.strictEqual(C.remind(null,12,[]),null);
+a.strictEqual(C.savTotal({dep:[{amount:500},{amount:200},{amount:-150}]}),550);a.strictEqual(C.savTotal({}),0);
 console.log('همه تست‌ها موفق ✔');
