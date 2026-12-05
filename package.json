@@ -1,0 +1,10 @@
+{
+  "name": "finance-pwa",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "python3 -m http.server 3000 --bind 0.0.0.0",
+    "test": "node test.js",
+    "lint": "node --check calc.js && node --check jdate.js && node --check sw.js && node test.js"
+  }
+}
