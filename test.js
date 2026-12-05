@@ -66,4 +66,6 @@ a.strictEqual(C.remind(1,14,[9]).fire,14);a.strictEqual(C.remind(1,20,[]).fire,1
 a.strictEqual(C.remind(2,9,[]),null);a.strictEqual(C.remind(2,10,[]).fire,10);a.strictEqual(C.remind(2,15,[10]),null);
 a.strictEqual(C.remind(0,12,[]),null);a.strictEqual(C.remind(3,12,[]),null);a.strictEqual(C.remind(null,12,[]),null);
 a.strictEqual(C.savTotal({dep:[{amount:500},{amount:200},{amount:-150}]}),550);a.strictEqual(C.savTotal({}),0);
+const due=new Date(2026,11,10).getTime(),nt=C.ntfyTimes(due);a.strictEqual(nt.length,4);a.deepStrictEqual(nt.map(x=>[x.n,x.h]),[[2,10],[1,9],[1,14],[1,19]]);
+a.strictEqual(new Date(nt[0].t).getDate(),8);a.strictEqual(new Date(nt[1].t).getDate(),9);a.strictEqual(new Date(nt[3].t).getHours(),19);
 console.log('همه تست‌ها موفق ✔');
