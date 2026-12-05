@@ -80,6 +80,7 @@
         <button type="button" class="tile" data-tab="bud" onclick="pickTab('bud')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 19V5M4 19h16"/><path d="M8 15v-4M12 15V8M16 15v-6"/></svg><span>بودجه</span></button>
         <button type="button" class="tile" data-tab="rep" onclick="pickTab('rep')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16"/><path d="M7 15l4-4 3 2 5-6"/></svg><span>گزارش</span></button>
         <button type="button" class="tile" data-tab="bk" onclick="pickTab('bk')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg><span>تنظیمات</span></button>
+        <button type="button" class="tile" data-tab="cat" onclick="pickTab('cat')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1"/></svg><span>دسته‌ها</span></button>
     </div>
 </dialog>
 <dialog id="dlg"></dialog>
@@ -97,10 +98,10 @@
     const lbl=k=>{const[y,m]=k.split('-');return MN[m-1]+' '+fd(y)};
     const dim=()=>{let n=NOW.d,x=new Date().getTime();while(jp(new Date(x+864e5)).m===NOW.m){x+=864e5;n++}return n};
     const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-    const S=['months','commits','pays','txs','accts','loans','lpays','budgets','rates','sals'];
+    const S=['months','commits','pays','txs','accts','loans','lpays','budgets','rates','sals','cats'];
     // ---------- IndexedDB ----------
     let KEY=null,db;const P=q=>new Promise((r,j)=>{q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});
-    const DB={open:()=>new Promise((r,j)=>{const q=indexedDB.open('fin',3);q.onupgradeneeded=()=>S.forEach(s=>{if(!q.result.objectStoreNames.contains(s))q.result.createObjectStore(s,{keyPath:'id'})});q.onsuccess=()=>{db=q.result;r()};q.onerror=j}),
+    const DB={open:()=>new Promise((r,j)=>{const q=indexedDB.open('fin',4);q.onupgradeneeded=()=>S.forEach(s=>{if(!q.result.objectStoreNames.contains(s))q.result.createObjectStore(s,{keyPath:'id'})});q.onsuccess=()=>{db=q.result;r()};q.onerror=j}),
         all:s=>P(db.transaction(s).objectStore(s).getAll()).then(a=>Promise.all(a.map(dec))),put:async(s,v)=>P(db.transaction(s,'readwrite').objectStore(s).put(await enc(v))),del:(s,k)=>P(db.transaction(s,'readwrite').objectStore(s).delete(k)),
         async dump(){const o={};for(const s of S)o[s]=await DB.all(s);return o},
         async restore(o,merge){const pre={};for(const s of S)pre[s]=await Promise.all((o[s]||[]).map(enc));return new Promise((res,rej)=>{const t=db.transaction(S,'readwrite');t.oncomplete=res;t.onerror=t.onabort=()=>rej(t.error);S.forEach(s=>{const st=t.objectStore(s);if(!merge)st.clear();pre[s].forEach(v=>st.put(v))})})}};
@@ -155,7 +156,7 @@
     function closeMenu(){const m=$('#menu');if(m.open)m.close()}
     function pickTab(k){tab=k;closeMenu();render()}
     const st={paid:['پرداخت شد','pos'],partial:['جزئی',''],late:['سررسید گذشته','neg'],unpaid:['پرداخت‌نشده','']};
-    async function render(){if(!D.months)return;const c=await ctx(),{m,sm}=c;$('#mt').textContent=lbl(vm)+(m.arch?' 🔒':'');
+    async function render(){if(!D.months)return;await seedCats();const c=await ctx(),{m,sm}=c;$('#mt').textContent=lbl(vm)+(m.arch?' 🔒':'');
         syncDock();
         const card=(k,v,cl='')=>`<div class="card"><div class="k">${k}</div><div class="v ${cl}">${v}</div></div>`;let h='';
         if(tab==='dash'){const inc0=c.base+c.other,pc=inc0>0?Math.round((sm.total+c.varSpent)/inc0*100):0,pend=m.trk?Math.max(0,m.irt-c.rcv):0;
@@ -177,9 +178,11 @@
   ${l.settled?'':`<div style="margin-top:8px"><button class="b" onclick="payLoan('${l.id}')">ثبت قسط</button> <button class="b s" onclick="payLoan('${l.id}',1)">تسویه زودتر</button></div>`}
   <div style="margin-top:8px"><button class="b s" onclick="addLoan('${l.id}')">ویرایش</button> <button class="b s" onclick="delLoan('${l.id}')">حذف</button></div>
   ${ps.map(p=>`<div class="row"><span class="k">${jd(p.date)}${p.early?' (تسویه زودتر)':''}</span><span>${fa(p.amount)} <button class="b s" onclick="delLpay('${p.id}','${l.id}')">×</button></span></div>`).join('')}</div>`}).join('')+`<button class="b" onclick="addLoan()">+ وام جدید</button><p class="k">وام را همزمان به‌عنوان «تعهد» تعریف نکنید تا دوبار حساب نشود.</p>`;
-        if(tab==='bud'){const cs=catSpent(c);BN=[...new Set([...D.budgets.map(b=>b.name),...Object.keys(cs)])];
+        if(tab==='cat'){const used={};D.txs.forEach(t=>{if(t.cat)used[t.cat]=(used[t.cat]||0)+1});
+            h=`<div class="card"><b>دسته‌بندی هزینه‌ها</b>`+(D.cats.slice().sort((a,b)=>a.name.localeCompare(b.name,'fa')).map(x=>`<div class="row"><span>${x.name}<div class="k">${fd(used[x.name]||0)} تراکنش</div></span><span><button class="b s" onclick="addCat('${x.id}')">✎</button> <button class="b s" onclick="delCat('${x.id}')">×</button></span></div>`).join('')||'<div class="k">هنوز دسته‌ای نیست</div>')+`</div><button class="b" onclick="addCat()">+ دسته جدید</button><p class="k">هنگام ثبت هزینه فقط از همین فهرست انتخاب می‌کنید. تغییر نام یک دسته، تراکنش‌ها و سقف بودجه‌ی آن را هم به‌روز می‌کند. تراکنش بدون دسته در «سایر» می‌آید.</p>`}
+        if(tab==='bud'){const cs=catSpent(c);BN=[...new Set([...D.budgets.map(b=>b.name),...catNames(),...Object.keys(cs)])];
             h=BN.map((n,i)=>{const b=D.budgets.find(x=>x.name===n),sp=cs[n]||0,l=b?b.limit:0,pc=l?Math.round(sp/l*100):0,t=C.bstat(sp,l);
-                return`<div class="card"><div class="row" style="border:0"><b>${n}</b><span class="tag ${t==='over'?'neg':''}">${!l?'بدون سقف':t==='over'?'عبور از سقف':t==='warn'?'نزدیک سقف':'عادی'}</span></div><div class="bar"><i style="width:${Math.min(100,pc)}%;${t==='over'?'background:var(--r)':''}"></i></div><div class="k">هزینه ${fa(sp)} از ${fa(l)} · مانده ${fa(Math.max(0,l-sp))} · ${fd(pc)}٪</div><button class="b s" onclick="setBud(${i})">تعیین سقف</button></div>`}).join('')+`<button class="b" onclick="setBud()">+ دسته جدید</button><p class="k">سقف‌ها برای همه ماه‌ها یکسان است. هزینه‌ها به تومان تبدیل می‌شوند.</p>`}
+                return`<div class="card"><div class="row" style="border:0"><b>${n}</b><span class="tag ${t==='over'?'neg':''}">${!l?'بدون سقف':t==='over'?'عبور از سقف':t==='warn'?'نزدیک سقف':'عادی'}</span></div><div class="bar"><i style="width:${Math.min(100,pc)}%;${t==='over'?'background:var(--r)':''}"></i></div><div class="k">هزینه ${fa(sp)} از ${fa(l)} · مانده ${fa(Math.max(0,l-sp))} · ${fd(pc)}٪</div><button class="b s" onclick="setBud(${i})">تعیین سقف</button></div>`}).join('')+`<button class="b" onclick="setBud()">+ سقف جدید</button><p class="k">دسته‌ها را از منو ← «دسته‌ها» مدیریت کنید. سقف‌ها برای همه ماه‌ها یکسان است. هزینه‌ها به تومان تبدیل می‌شوند.</p>`}
         if(tab==='acc')h=D.accts.map(a=>`<div class="card"><div class="row" style="border:0"><b>${a.name}</b><b>${fa(bal(a))} ${a.cur==='AED'?'درهم':'تومان'}</b></div><button class="b s" onclick="delAcc('${a.id}')">حذف</button></div>`).join('')+`<button class="b" onclick="addAcc()">+ حساب</button> <button class="b s" onclick="xfer()">انتقال</button> <button class="b s" onclick="xfer(1)">تبدیل ارز</button>`;
         if(tab==='rep'){const keys=RG==='y'?Array.from({length:12},(_,i)=>vm.split('-')[0]+'-'+String(i+1).padStart(2,'0')):Array.from({length:RG},(_,i)=>shift(vm,i-RG+1)),ms=keys.map(mstat),lb=keys.map(k=>fd(+k.split('-')[1]));LAST=ms;
             const leg=a=>`<div class="k">${a.map(([t,cl])=>`<span style="color:${cl}">■</span> ${t}`).join(' &nbsp; ')}</div>`,sec=(t,b)=>`<div class="card"><b>${t}</b>${b}</div>`;
@@ -225,7 +228,7 @@
         const m=gm();if(id&&id in m.snap&&!m.arch&&conf('تغییر روی ماه جاری هم اعمال شود؟ (ماه‌های قبل هرگز تغییر نمی‌کنند)')){m.snap[id]=C.amount(nx,m.irt,m.rate);await DB.put('months',m);await load()}})}
     async function delCom(id){if(!conf('حذف تعریف تعهد؟ ماه‌های ثبت‌شده تغییر نمی‌کنند.'))return;await DB.del('commits',id);await load();render()}
     function pay(cid,rem){form('ثبت پرداخت',[{k:'a',l:'مبلغ (تومان)',t:'n',v:rem},{k:'d',l:'تاریخ',t:'date',v:today()}],async o=>{await DB.put('pays',{id:uid(),cid,month:vm,amount:num(o.a),date:o.d});await load()})}
-    function quick(id){const t=D.txs.find(x=>x.id===id)||{};form(id?'ویرایش تراکنش':'ثبت سریع',[{k:'type',l:'نوع',v:t.type,o:[['expense','هزینه'],['income','درآمد']]},{k:'title',l:'عنوان',v:t.title},{k:'amount',l:'مبلغ',t:'n',v:t.amount},{k:'cur',l:'ارز',v:t.cur,o:[['IRT','تومان'],['AED','درهم']]},{k:'cat',l:'دسته (خوراک، حمل‌ونقل...)',v:t.cat},
+    function quick(id){const t=D.txs.find(x=>x.id===id)||{};form(id?'ویرایش تراکنش':'ثبت سریع',[{k:'type',l:'نوع',v:t.type,o:[['expense','هزینه'],['income','درآمد']]},{k:'title',l:'عنوان',v:t.title},{k:'amount',l:'مبلغ',t:'n',v:t.amount},{k:'cur',l:'ارز',v:t.cur,o:[['IRT','تومان'],['AED','درهم']]},{k:'cat',l:'دسته',v:t.cat,o:[['','سایر'],...[...new Set([...catNames(),...(t.cat?[t.cat]:[])])].map(n=>[n,n])]},
         {k:'acct',l:'حساب',v:t.acct,o:[['','—'],...D.accts.map(a=>[a.id,a.name])]},{k:'date',l:'تاریخ',t:'date',v:t.date||today()}],async o=>{await DB.put('txs',{...t,...o,id:id||uid(),amount:num(o.amount)});await load()})}
     let RG=6,LAST=[];const setRG=v=>{RG=v==='y'?'y':+v;render()};
     function mstat(k){const m=D.months.find(x=>x.id===k)||{aed:0,irt:0,rate:0},rt=m.rate||0,inM=d=>mk(jp(new Date(d+'T12:00')))===k;
@@ -248,8 +251,22 @@
         if(dim()-NOW.d<=2)a.push('📅 پایان ماه نزدیک است؛ بایگانی کنید')}
         const cs=catSpent(c);D.budgets.forEach(b=>{const t=C.bstat(cs[b.name]||0,b.limit);if(t==='over')a.push('🔴 بودجه «'+b.name+'» عبور کرد');else if(t==='warn')a.push('🟠 بودجه «'+b.name+'» نزدیک سقف است')});
         if(!localStorage.lastBkT||Date.now()-localStorage.lastBkT>30*864e5)a.push('💾 بیش از ۳۰ روز از آخرین بکاپ گذشته');return a}
-    function setBud(i){const n=i==null?'':BN[i],b=D.budgets.find(x=>x.name===n)||{};form('سقف بودجه',[{k:'name',l:'دسته',v:n},{k:'limit',l:'سقف ماهانه (تومان؛ صفر = حذف)',t:'n',v:b.limit}],async o=>{
+    function setBud(i){const n=i==null?'':BN[i],b=D.budgets.find(x=>x.name===n)||{},fr=catNames().filter(x=>!D.budgets.some(y=>y.name===x));
+        if(i==null&&!fr.length)return alert('همه‌ی دسته‌ها سقف دارند؛ دسته‌ی جدید را از منو ← «دسته‌ها» بسازید');
+        form('سقف بودجه',[{k:'name',l:'دسته',v:n,o:n?[[n,n]]:fr.map(x=>[x,x])},{k:'limit',l:'سقف ماهانه (تومان؛ صفر = حذف)',t:'n',v:b.limit}],async o=>{
         if(!num(o.limit)){if(b.id)await DB.del('budgets',b.id)}else await DB.put('budgets',{id:b.id||uid(),name:o.name,limit:num(o.limit)});await load()})}
+    const catNames=()=>D.cats.map(x=>x.name).sort((a,b)=>a.localeCompare(b,'fa'));
+    function addCat(id){const x=D.cats.find(c=>c.id===id)||{};form(id?'ویرایش دسته':'دسته جدید',[{k:'name',l:'نام دسته',v:x.name}],async o=>{
+        const n=o.name.trim();if(!n)return;if(n==='سایر'||D.cats.some(c=>c.id!==id&&c.name===esc(n)))return alert('این نام تکراری یا رزرو است');
+        const raw=(await DB.all('cats')).find(c=>c.id===id);
+        if(raw&&raw.name!==n){for(const t of(await DB.all('txs')).filter(t=>t.cat===raw.name))await DB.put('txs',{...t,cat:n});for(const b of(await DB.all('budgets')).filter(b=>b.name===raw.name))await DB.put('budgets',{...b,name:n})}
+        await DB.put('cats',{id:id||uid(),name:n});await load()})}
+    async function delCat(id){const raw=(await DB.all('cats')).find(c=>c.id===id);if(!raw)return;const ts=(await DB.all('txs')).filter(t=>t.cat===raw.name);
+        if(!conf(ts.length?'این دسته در '+fd(ts.length)+' تراکنش استفاده شده؛ آن‌ها به «سایر» منتقل می‌شوند و سقف بودجه‌ی آن حذف می‌شود. ادامه؟':'حذف دسته؟'))return;
+        for(const t of ts)await DB.put('txs',{...t,cat:''});for(const b of(await DB.all('budgets')).filter(b=>b.name===raw.name))await DB.del('budgets',b.id);await DB.del('cats',id);await load();render()}
+    async function seedCats(){if(localStorage.cs)return;localStorage.cs='1';if(D.cats.length)return;const ns=new Set(['خوراک','حمل‌ونقل','قبوض','سلامت','خرید','تفریح']);
+        (await DB.all('txs')).forEach(t=>t.cat&&ns.add(t.cat));(await DB.all('budgets')).forEach(b=>ns.add(b.name));ns.delete('سایر');
+        for(const n of ns)await DB.put('cats',{id:uid(),name:n});await load()}
     function addLoan(id){const l=D.loans.find(x=>x.id===id)||{};form(id?'ویرایش وام':'وام جدید',[{k:'title',l:'عنوان',v:l.title},{k:'total',l:'مبلغ کل بدهی',t:'n',v:l.total},{k:'inst',l:'مبلغ هر قسط',t:'n',v:l.inst},{k:'cur',l:'ارز',v:l.cur,o:[['IRT','تومان'],['AED','درهم']]},{k:'n',l:'تعداد کل اقساط',t:'n',v:l.n},{k:'sd',l:'تاریخ شروع',t:'date',v:l.sd||today()},{k:'day',l:'روز سررسید ماهانه (۱-۳۱)',t:'n',v:l.day}],async o=>{
         await DB.put('loans',{settled:0,...l,id:id||uid(),title:o.title,total:num(o.total),inst:num(o.inst),cur:o.cur,n:num(o.n),sd:o.sd,day:num(o.day)});await load();if(id)await chk(id)})}
     async function chk(id){const l=D.loans.find(x=>x.id===id);if(!l)return;const ps=D.lpays.filter(p=>p.loan===id),paid=ps.reduce((s,p)=>s+p.amount,0);
