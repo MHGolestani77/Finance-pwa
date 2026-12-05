@@ -59,4 +59,5 @@ const ms2=C.monthStat({m:{irt:100},tx:[],cp:0,lp:0});a.strictEqual(ms2.inc,100);
 const J=require('./jdate.js'),pf=new Intl.DateTimeFormat('en-u-ca-persian',{year:'numeric',month:'numeric',day:'numeric'});
 a.deepStrictEqual(J.toJ(2026,12,5),{jy:1405,jm:9,jd:14});a.deepStrictEqual(J.toG(1405,9,14),{gy:2026,gm:12,gd:5});
 for(let x=Date.UTC(2020,0,1);x<Date.UTC(2032,0,1);x+=864e5*7){const d=new Date(x+432e5),o={};pf.formatToParts(d).forEach(p=>o[p.type]=+p.value);const j=J.toJ(d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate());a.deepStrictEqual([j.jy,j.jm,j.jd],[o.year,o.month,o.day]);const g=J.toG(j.jy,j.jm,j.jd);a.deepStrictEqual([g.gy,g.gm,g.gd],[d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate()])}
+a.strictEqual(C.debtLeft({amount:100,pays:[{amount:30},{amount:20}]}),50);a.strictEqual(C.debtLeft({amount:100,pays:[{amount:130}]}),0);a.strictEqual(C.debtLeft({amount:100}),100);
 console.log('همه تست‌ها موفق ✔');
