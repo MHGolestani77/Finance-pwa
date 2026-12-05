@@ -38,4 +38,21 @@ a.ok(!/[<>"']/.test(C.esc('<img src=x onerror="a()">')));a.ok(C.OK.test('k3x9-a_
 a.strictEqual(C.status(5,0,true),'late');a.strictEqual(C.status(0,0,false),'unpaid');
 // پیش‌بینی با هزینه جدید به‌روز می‌شود
 a.strictEqual(C.forecast({budget:30e6,spent:9e6,day:10,dim:30}).end,3e6);
+// دریافت حقوق: فقط مبلغ دریافت‌شده حساب می‌شود (ماه‌های دارای trk)
+const R=[{amount:60e6,acct:'a'},{amount:40e6,acct:'b'}];
+a.strictEqual(C.received(R),100e6);a.strictEqual(C.received([]),0);
+a.strictEqual(C.salBase({irt:175e6,trk:1},0),0);                 // ثبت حقوق = هنوز دریافت نشده
+a.strictEqual(C.salBase({irt:175e6,trk:1},100e6),100e6);
+a.strictEqual(C.salBase({irt:175e6},0),175e6);                    // ماه قدیمی (بدون trk): کل حقوق دریافت‌شده فرض می‌شود
+a.deepStrictEqual([C.salStatus(175e6,0),C.salStatus(175e6,100e6),C.salStatus(175e6,175e6),C.salStatus(175e6,180e6)],['none','partial','full','full']);
+// پول آزاد قبل و بعد از دریافت (تعهدات همچنان از مبلغ مبنا محاسبه می‌شوند)
+const im=[{amount:50e6,paid:0}];
+a.strictEqual(C.summary({irt:C.salBase({irt:175e6,trk:1},0),other:0,items:im,varSpent:0}).free,-50e6);
+a.strictEqual(C.summary({irt:C.salBase({irt:175e6,trk:1},175e6),other:0,items:im,varSpent:0}).free,125e6);
+// موجودی حساب: دریافت حقوق به حساب انتخاب‌شده اضافه می‌شود، حساب دیگر دست‌نخورده
+const SA={id:'a',open:5e6},SB={id:'b',open:0},SC={id:'c',open:7};
+a.strictEqual(C.balance(SA,[],R),65e6);a.strictEqual(C.balance(SB,[],R),40e6);a.strictEqual(C.balance(SC,[],R),7);
+// گزارش ماهانه: ماه با trk فقط دریافتی را درآمد می‌شمارد؛ ماه قدیمی مثل قبل
+const ms1=C.monthStat({m:{irt:100,trk:1},tx:[],cp:0,lp:0,rcv:40});a.strictEqual(ms1.inc,40);
+const ms2=C.monthStat({m:{irt:100},tx:[],cp:0,lp:0});a.strictEqual(ms2.inc,100);
 console.log('همه تست‌ها موفق ✔');
