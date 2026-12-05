@@ -8,6 +8,7 @@
   summary({irt,other,items,varSpent,loans=0}){const total=items.reduce((s,i)=>s+i.amount,0),paid=items.reduce((s,i)=>s+Math.min(i.paid,i.amount),0);
    return{total,paid,unpaid:total-paid,remaining:irt+other-total-loans,free:irt+other-total-loans-varSpent}},
   balance(a,txs,sals=[]){return a.open+sals.filter(x=>x.acct===a.id).reduce((s,x)=>s+x.amount,0)+txs.reduce((s,t)=>{if(t.acct===a.id)return s+(t.type==='income'?t.amount:t.type==='expense'?-t.amount:0);if(t.type==='transfer'||t.type==='exchange')return s-(t.from===a.id?t.amount:0)+(t.to===a.id?(t.type==='transfer'?t.amount:t.amt2):0);return s},0)},
+  remind:(n,h,fired)=>{const S={1:[9,14,19],2:[10]}[n];if(!S)return null;const due=S.filter(x=>x<=h&&!fired.includes(x));return due.length?{fire:due[due.length-1],mark:due}:null},
   debtLeft:d=>Math.max(0,(d.amount||0)-(d.pays||[]).reduce((s,p)=>s+(+p.amount||0),0)),
   received:l=>(l||[]).reduce((s,x)=>s+(+x.amount||0),0),
   salBase:(m,rcv)=>m.trk?(rcv||0):(m.irt||0),

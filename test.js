@@ -60,4 +60,9 @@ const J=require('./jdate.js'),pf=new Intl.DateTimeFormat('en-u-ca-persian',{year
 a.deepStrictEqual(J.toJ(2026,12,5),{jy:1405,jm:9,jd:14});a.deepStrictEqual(J.toG(1405,9,14),{gy:2026,gm:12,gd:5});
 for(let x=Date.UTC(2020,0,1);x<Date.UTC(2032,0,1);x+=864e5*7){const d=new Date(x+432e5),o={};pf.formatToParts(d).forEach(p=>o[p.type]=+p.value);const j=J.toJ(d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate());a.deepStrictEqual([j.jy,j.jm,j.jd],[o.year,o.month,o.day]);const g=J.toG(j.jy,j.jm,j.jd);a.deepStrictEqual([g.gy,g.gm,g.gd],[d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate()])}
 a.strictEqual(C.debtLeft({amount:100,pays:[{amount:30},{amount:20}]}),50);a.strictEqual(C.debtLeft({amount:100,pays:[{amount:130}]}),0);a.strictEqual(C.debtLeft({amount:100}),100);
+// یادآور وام: ۱ روز قبل سه بار (۹،۱۴،۱۹)، ۲ روز قبل یک بار (۱۰)، سایر روزها هیچ
+a.strictEqual(C.remind(1,8,[]),null);a.strictEqual(C.remind(1,9,[]).fire,9);a.strictEqual(C.remind(1,9,[9]),null);
+a.strictEqual(C.remind(1,14,[9]).fire,14);a.strictEqual(C.remind(1,20,[]).fire,19);a.deepStrictEqual(C.remind(1,20,[]).mark,[9,14,19]);a.strictEqual(C.remind(1,23,[9,14,19]),null);
+a.strictEqual(C.remind(2,9,[]),null);a.strictEqual(C.remind(2,10,[]).fire,10);a.strictEqual(C.remind(2,15,[10]),null);
+a.strictEqual(C.remind(0,12,[]),null);a.strictEqual(C.remind(3,12,[]),null);a.strictEqual(C.remind(null,12,[]),null);
 console.log('همه تست‌ها موفق ✔');
