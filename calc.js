@@ -7,7 +7,7 @@
   status:(a,paid,late)=>(a>0&&paid>=a)?'paid':paid>0?'partial':late?'late':'unpaid',
   summary({irt,other,items,varSpent,loans=0}){const total=items.reduce((s,i)=>s+i.amount,0),paid=items.reduce((s,i)=>s+Math.min(i.paid,i.amount),0);
    return{total,paid,unpaid:total-paid,remaining:irt+other-total-loans,free:irt+other-total-loans-varSpent}},
-  balance(a,txs,sals=[]){return a.open+sals.filter(x=>x.acct===a.id).reduce((s,x)=>s+x.amount,0)+txs.reduce((s,t)=>{if(t.acct===a.id)return s+(t.type==='income'?t.amount:t.type==='expense'?-t.amount:0);if(t.type==='transfer'||t.type==='exchange')return s-(t.from===a.id?t.amount:0)+(t.to===a.id?(t.type==='transfer'?t.amount:t.amt2):0);return s},0)},
+  balance(a,txs,sals=[],outs=[]){return a.open-outs.filter(x=>x.acct===a.id).reduce((s,x)=>s+x.amount,0)+sals.filter(x=>x.acct===a.id).reduce((s,x)=>s+x.amount,0)+txs.reduce((s,t)=>{if(t.acct===a.id)return s+(t.type==='income'?t.amount:t.type==='expense'?-t.amount:0);if(t.type==='transfer'||t.type==='exchange')return s-(t.from===a.id?t.amount:0)+(t.to===a.id?(t.type==='transfer'?t.amount:t.amt2):0);return s},0)},
   remind:(n,h,fired)=>{const S={1:[9,14,19],2:[10]}[n];if(!S)return null;const due=S.filter(x=>x<=h&&!fired.includes(x));return due.length?{fire:due[due.length-1],mark:due}:null},
   ntfyTimes:due=>{const d=new Date(due),o=[];[[1,[9,14,19]],[2,[10]]].forEach(([n,hs])=>hs.forEach(h=>o.push({n,h,t:new Date(d.getFullYear(),d.getMonth(),d.getDate()-n,h).getTime()})));return o.sort((x,y)=>x.t-y.t)},
   savTotal:x=>(x.dep||[]).reduce((s,p)=>s+(+p.amount||0),0),
