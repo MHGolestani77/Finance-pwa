@@ -69,4 +69,15 @@ a.strictEqual(C.savTotal({dep:[{amount:500},{amount:200},{amount:-150}]}),550);a
 const due=new Date(2026,11,10).getTime(),nt=C.ntfyTimes(due);a.strictEqual(nt.length,4);a.deepStrictEqual(nt.map(x=>[x.n,x.h]),[[2,10],[1,9],[1,14],[1,19]]);
 a.strictEqual(new Date(nt[0].t).getDate(),8);a.strictEqual(new Date(nt[1].t).getDate(),9);a.strictEqual(new Date(nt[3].t).getHours(),19);
 a.strictEqual(C.balance({id:'a',open:100},[],[],[{acct:'a',amount:30},{acct:'b',amount:5},{amount:9}]),70);
+// قسط وام فقط بین ماه شروع تا پایان (تعداد اقساط) و به‌اندازه‌ی اقساط باقی‌مانده سررسید دارد
+const key=d=>d.slice(0,7),L={sd:'1405-07-10',n:3,settled:0};
+a.strictEqual(C.loanDue(L,'1405-06','1405-09',[],key),false);          // قبل از شروع
+a.strictEqual(C.loanDue(L,'1405-09','1405-09',[],key),true);            // ماه جاری، هنوز اقساط مانده
+a.strictEqual(C.loanDue(L,'1405-10','1405-09',[],key),false);           // بعد از پایان زمان‌بندی (۳ قسط: مهر، آبان، آذر)
+a.strictEqual(C.loanDue({sd:'1405-09-01',n:3},'1405-11','1405-09',[],key),true);
+a.strictEqual(C.loanDue({sd:'1405-09-01',n:3},'1405-12','1405-09',[],key),false);   // قسط چهارم وجود ندارد
+a.strictEqual(C.loanDue({sd:'1405-09-01',n:3},'1405-11','1405-09',[{date:'1405-09-05'}],key),true);  // قسط ماه جاری پرداخت شده: آذر، دی، بهمن
+a.strictEqual(C.loanDue({sd:'1405-01-01',n:12},'1405-10','1405-09',[1,2,3,4,5,6,7,8,9,10,11].map(()=>({date:'1405-02-01'})),key),false); // فقط ۱ قسط مانده: ماه جاری
+a.strictEqual(C.loanDue({sd:'1405-01-01',n:12},'1405-09','1405-09',Array(11).fill({date:'1405-02-01'}),key),true);
+a.strictEqual(C.loanDue({sd:'1405-09-01',n:3,settled:1},'1405-09','1405-09',[],key),false);
 console.log('همه تست‌ها موفق ✔');

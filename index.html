@@ -161,7 +161,7 @@
         const inc=txs.filter(t=>t.type==='income'),ex=txs.filter(t=>t.type==='expense');
         const other=inc.reduce((s,t)=>s+C.toIRT(t.amount,t.cur,rate),0),varSpent=ex.reduce((s,t)=>s+C.toIRT(t.amount,t.cur,rate),0);
         const lp=D.lpays.filter(p=>mk(jp(new Date(p.date+'T12:00')))===vm);
-        const loansAmt=m.arch&&m.loans!=null?m.loans:vm<CUR?lp.reduce((s,p)=>s+C.toIRT(p.amount,(D.loans.find(l=>l.id===p.loan)||{}).cur,rate),0):D.loans.filter(l=>!l.settled&&mk(jp(new Date(l.sd+'T12:00')))<=vm).reduce((s,l)=>s+C.toIRT(l.inst,l.cur,rate),0);
+        const loansAmt=m.arch&&m.loans!=null?m.loans:vm<CUR?lp.reduce((s,p)=>s+C.toIRT(p.amount,(D.loans.find(l=>l.id===p.loan)||{}).cur,rate),0):D.loans.filter(l=>C.loanDue(l,vm,CUR,D.lpays.filter(p=>p.loan===l.id),d=>mk(jp(new Date(d+'T12:00'))))).reduce((s,l)=>s+C.toIRT(l.inst,l.cur,rate),0);
         const inV=d=>mk(jp(new Date(d+'T12:00')))===vm,dItems=D.debts.filter(d=>d.kind==='owe'&&d.due).map(d=>{const dk=mk(jp(new Date(d.due+'T12:00'))),left=C.debtLeft(d),pd=(d.pays||[]).filter(p=>inV(p.date)).reduce((x,p)=>x+p.amount,0),inc=(dk===vm||(vm===CUR&&dk<vm))&&(left>0||pd>0);return inc?{...d,left,pd,tot:left+pd,irt:C.toIRT(left+pd,d.cur,rate)}:null}).filter(Boolean),debtAmt=m.arch&&m.debts!=null?m.debts:dItems.reduce((x,d)=>x+d.irt,0);
         const savAmt=m.arch&&m.sav!=null?m.sav:D.savs.reduce((x,s)=>x+(s.dep||[]).filter(p=>inV(p.date)).reduce((y,p)=>y+C.toIRT(p.amount,s.cur,rate),0),0);
         const sals=D.sals.filter(s=>s.month===vm),rcv=C.received(sals),base=C.salBase(m,rcv),sm=C.summary({irt:base,other,items,varSpent,loans:loansAmt+debtAmt+savAmt}),isCur=vm===CUR;
@@ -237,7 +237,7 @@
                 due=(()=>{if(!l.day)return'';const y=+vm.slice(0,4),m=+vm.slice(5),g=J.toG(y,m,Math.min(l.day,J.len(y,m)));return g.gy+'-'+p2(g.gm)+'-'+p2(g.gd)})(),
                 paidNow=ps.some(p=>!p.early&&mk(jp(new Date(p.date+'T12:00')))===vm),pc=l.n?Math.min(100,Math.round(cnt/l.n*100)):0,it=(k,v)=>`<div><div class="k">${k}</div><b>${v}</b></div>`;
             return`<div class="card"><div class="row" style="border:0;padding-top:0"><b style="font-size:16px">${l.title}</b><span class="tag ${st[1]}">${st[0]}</span></div>
-  <div class="ln-g">${it('سررسید این ماه',l.settled||!due?'—':jd(due)+(paidNow?'<div class="pos" style="font-size:12px;font-weight:700">✓ پرداخت شد</div>':''))}${it('مبلغ قسط',fa(l.inst)+' '+u)}${it('مبلغ کل',fa(l.total)+' '+u)}${it('مانده بدهی',fa(Math.max(0,l.total-paid))+' '+u)}${it('پرداخت‌شده',fd(cnt)+' قسط')}${it('باقی‌مانده',fd(left)+' قسط')}</div>
+  <div class="ln-g">${it('سررسید این ماه',l.settled||!due?'—':jd(due)+(paidNow?'<div class="pos" style="font-size:12px;font-weight:700">✓ پرداخت شد</div>':''))}${it('شروع وام',l.sd?jd(l.sd):'—')}${it('پایان وام',(l.sd&&l.n&&l.day)?jd(loanEnd(l)):'—')}${it('مبلغ قسط',fa(l.inst)+' '+u)}${it('مبلغ کل',fa(l.total)+' '+u)}${it('مانده بدهی',fa(Math.max(0,l.total-paid))+' '+u)}${it('پرداخت‌شده',fd(cnt)+' قسط')}${it('باقی‌مانده',fd(left)+' قسط')}</div>
   <div class="bar"><i style="width:${pc}%"></i></div>
   <div class="ln-b">${l.settled?'':`<button class="b" onclick="payLoan('${l.id}')">ثبت قسط</button><button class="b s" onclick="payLoan('${l.id}',1)">تسویه زودتر</button>`}<button class="b s ic" onclick="addLoan('${l.id}')" aria-label="ویرایش">✎</button><button class="b s ic" onclick="delLoan('${l.id}')" aria-label="حذف">×</button></div>
   <div class="k" style="margin:14px 0 2px;font-weight:700">تراکنش‌ها</div>`+(ps.map(p=>`<div class="row"><span><div>${p.early?'تسویه زودتر':'قسط'}</div><div class="k">${jd(p.date)}${p.ts?' · '+fd(new Date(p.ts).toTimeString().slice(0,5)):''}${(a=>a?' · '+a.name:'')(D.accts.find(y=>y.id===p.acct))}</div></span><span>${fa(p.amount)} ${u} <button class="b s" onclick="delLpay('${p.id}','${l.id}')">×</button></span></div>`).join('')||'<div class="k">هنوز پرداختی ثبت نشده</div>')+`</div>`}).join('')+`<p class="k">وام را همزمان به‌عنوان «تعهد» تعریف نکنید تا دوبار حساب نشود.</p>`;
@@ -338,6 +338,7 @@
     function txFilter(f){if(f)window.TXF=f;const F=window.TXF||'all',q=($('#txq')||{value:''}).value.trim();document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c.dataset.f===F));
         document.querySelectorAll('.dg').forEach(g=>{let any=0;g.querySelectorAll('.tr').forEach(r=>{const ok=(F==='all'||r.dataset.g===F)&&(!q||r.textContent.includes(q));r.hidden=!ok;if(ok)any=1});g.hidden=!any})}
     // ---------- ntfy: اعلان سمت سرور (حتی وقتی برنامه بسته است) ----------
+    function loanEnd(l){const q=l.sd.split('-').map(Number),j=J.toJ(q[0],q[1],q[2]);let m=j.jm+l.n-1,y=j.jy;y+=Math.floor((m-1)/12);m=(m-1)%12+1;const g=J.toG(y,m,Math.min(l.day,J.len(y,m)));return g.gy+'-'+p2(g.gm)+'-'+p2(g.gd)}
     function loanDueDate(l){const t=today().split('-').map(Number),tj=J.toJ(t[0],t[1],t[2]);
         for(let k=0;k<2;k++){let y=tj.jy,m=tj.jm+k;if(m>12){m-=12;y++}if(k===0&&D.lpays.some(p=>p.loan===l.id&&mk(jp(new Date(p.date+'T12:00')))===CUR))continue;
             const g=J.toG(y,m,Math.min(l.day,J.len(y,m)));return new Date(g.gy,g.gm-1,g.gd)}return null}
