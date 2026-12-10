@@ -24,6 +24,7 @@
   snapshot(commits,irt,rate,snap){commits.filter(c=>c.on!==false).forEach(c=>{if(!(c.id in snap))snap[c.id]=C.amount(c,irt,rate)});return snap},
   esc:v=>typeof v==='string'?v.replace(/[&<>"']/g,ch=>'&#'+ch.charCodeAt(0)+';'):v,
   OK:/^[\w-]+$/,
+  forecast2({free,spentP,dayP,remaining}){if(dayP<3)return{ok:false};const avg=Math.round(spentP/dayP),future=avg*remaining;return{ok:true,avg,future,end:free-future,remaining}},
   forecast({budget,spent,day,dim}){if(day<3||dim<day)return{ok:false};const avg=Math.round(spent/day),future=avg*(dim-day),end=budget-spent-future;return{ok:true,avg,future,end}}
  };
  if(typeof module!=='undefined')module.exports=C;else g.C=C;

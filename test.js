@@ -80,4 +80,5 @@ a.strictEqual(C.loanDue({sd:'1405-09-01',n:3},'1405-11','1405-09',[{date:'1405-0
 a.strictEqual(C.loanDue({sd:'1405-01-01',n:12},'1405-10','1405-09',[1,2,3,4,5,6,7,8,9,10,11].map(()=>({date:'1405-02-01'})),key),false); // فقط ۱ قسط مانده: ماه جاری
 a.strictEqual(C.loanDue({sd:'1405-01-01',n:12},'1405-09','1405-09',Array(11).fill({date:'1405-02-01'}),key),true);
 a.strictEqual(C.loanDue({sd:'1405-09-01',n:3,settled:1},'1405-09','1405-09',[],key),false);
+a.strictEqual(C.forecast2({free:10000,spentP:3000,dayP:3,remaining:10}).end,0);a.strictEqual(C.forecast2({free:5000,spentP:600,dayP:2,remaining:5}).ok,false);a.strictEqual(C.forecast2({free:100,spentP:30,dayP:3,remaining:0}).end,100);
 console.log('همه تست‌ها موفق ✔');
