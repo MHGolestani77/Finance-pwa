@@ -161,7 +161,7 @@
         const inc=txs.filter(t=>t.type==='income'),ex=txs.filter(t=>t.type==='expense');
         const other=inc.reduce((s,t)=>s+C.toIRT(t.amount,t.cur,rate),0),varSpent=ex.reduce((s,t)=>s+C.toIRT(t.amount,t.cur,rate),0);
         const lp=D.lpays.filter(p=>mk(jp(new Date(p.date+'T12:00')))===vm);
-        const loansAmt=m.arch&&m.loans!=null?m.loans:vm<CUR?lp.reduce((s,p)=>s+C.toIRT(p.amount,(D.loans.find(l=>l.id===p.loan)||{}).cur,rate),0):D.loans.filter(l=>C.loanDue(l,vm,CUR,D.lpays.filter(p=>p.loan===l.id),d=>mk(jp(new Date(d+'T12:00'))))).reduce((s,l)=>s+C.toIRT(l.inst,l.cur,rate),0);
+        const loansAmt=m.arch&&m.loans!=null?m.loans:vm<CUR?lp.reduce((s,p)=>s+C.toIRT(p.amount,(D.loans.find(l=>l.id===p.loan)||{}).cur,rate),0):(()=>{const due=l=>C.loanDue(l,vm,CUR,D.lpays.filter(p=>p.loan===l.id),d=>mk(jp(new Date(d+'T12:00'))));return D.loans.filter(due).reduce((s,l)=>s+C.toIRT(l.inst,l.cur,rate),0)+(vm===CUR?D.loans.filter(l=>!due(l)).reduce((s,l)=>s+lp.filter(p=>p.loan===l.id).reduce((x,p)=>x+C.toIRT(p.amount,l.cur,rate),0),0):0)})();
         const inV=d=>mk(jp(new Date(d+'T12:00')))===vm,dItems=D.debts.filter(d=>d.kind==='owe'&&d.due).map(d=>{const dk=mk(jp(new Date(d.due+'T12:00'))),left=C.debtLeft(d),pd=(d.pays||[]).filter(p=>inV(p.date)).reduce((x,p)=>x+p.amount,0),inc=(dk===vm||(vm===CUR&&dk<vm))&&(left>0||pd>0);return inc?{...d,left,pd,tot:left+pd,irt:C.toIRT(left+pd,d.cur,rate)}:null}).filter(Boolean),debtAmt=m.arch&&m.debts!=null?m.debts:dItems.reduce((x,d)=>x+d.irt,0);
         const savAmt=m.arch&&m.sav!=null?m.sav:D.savs.reduce((x,s)=>x+(s.dep||[]).filter(p=>inV(p.date)).reduce((y,p)=>y+C.toIRT(p.amount,s.cur,rate),0),0);
         const dNet=m.arch&&m.dn!=null?m.dn:D.debts.reduce((x,d)=>{const f=q=>C.toIRT(q,d.cur,rate);let v=0;if(d.acct&&inV(d.date))v+=d.kind==='owe'?-f(d.amount):f(d.amount);(d.pays||[]).filter(p=>inV(p.date)).forEach(p=>{if(d.kind==='recv')v-=f(p.amount);else if(!d.due)v+=f(p.amount)});return x+v},0)-D.loans.filter(l=>l.acct&&inV(l.sd)).reduce((x,l)=>x+C.toIRT(l.rcvd||l.total,l.cur,rate),0);
@@ -381,7 +381,7 @@
     const latestRate=()=>{const L=a=>a.slice().sort((x,y)=>y.date<x.date?-1:1)[0],man=L(D.rates.filter(x=>!x.auto)),au=localStorage.ar==='1'?L(D.rates.filter(x=>x.auto)):null;return(man||au||{}).rate||0};
     function alerts(c){const a=[];if(vm===CUR){c.items.forEach(i=>{if(i.day&&NOW.d>i.day&&i.paid<i.amount)a.push('⚠️ تعهد «'+i.title+'» سررسیدش گذشته')});
         D.loans.filter(l=>!l.settled&&l.day).forEach(l=>{if(!D.lpays.some(p=>p.loan===l.id&&mk(jp(new Date(p.date+'T12:00')))===CUR)){if(NOW.d>l.day)a.push('⚠️ قسط «'+l.title+'» عقب افتاده');else if(l.day-NOW.d<=3)a.push('⏰ قسط «'+l.title+'» تا '+fd(l.day-NOW.d)+' روز دیگر')}});
-        if(dim()-NOW.d<=2)a.push('📅 پایان ماه نزدیک است؛ بایگانی کنید')}
+        {const q=today().split('-').map(Number);if(Math.round((finPeriod().end-new Date(q[0],q[1]-1,q[2]))/864e5)<=2)a.push('📅 پایان ماه مالی نزدیک است؛ بایگانی کنید')}}
         const cs=catSpent(c);D.budgets.forEach(b=>{const t=C.bstat(cs[b.name]||0,b.limit);if(t==='over')a.push('🔴 بودجه «'+b.name+'» عبور کرد');else if(t==='warn')a.push('🟠 بودجه «'+b.name+'» نزدیک سقف است')});
         if(!localStorage.lastBkT||Date.now()-localStorage.lastBkT>30*864e5)a.push('💾 بیش از ۳۰ روز از آخرین بکاپ گذشته');return a}
     function setBud(i){const n=i==null?'':BN[i],b=D.budgets.find(x=>x.name===n)||{},fr=catNames().filter(x=>!D.budgets.some(y=>y.name===x));
