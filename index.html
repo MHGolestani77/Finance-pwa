@@ -128,7 +128,7 @@
     const fa=n=>fd(Math.round(n).toLocaleString('en')),num=v=>+String(v).replace(/[۰-۹]/g,d=>PD.indexOf(d)).replace(/[,٬\s]/g,'')||0;
     const MN='فروردین اردیبهشت خرداد تیر مرداد شهریور مهر آبان آذر دی بهمن اسفند'.split(' ');
     const jp=d=>{const o={};new Intl.DateTimeFormat('en-u-ca-persian',{year:'numeric',month:'numeric',day:'numeric'}).formatToParts(d).forEach(x=>o[x.type]=x.value);return{y:+o.year,m:+o.month,d:+o.day}};
-    const mk=p=>p.y+'-'+String(p.m).padStart(2,'0'),NOW=jp(new Date()),CUR=mk(NOW);
+    const mk=p=>p.y+'-'+String(p.m).padStart(2,'0'),NOW=jp(new Date());let CUR=mk(NOW);
     const shift=(k,n)=>{let[y,m]=k.split('-').map(Number);m+=n;while(m>12){m-=12;y++}while(m<1){m+=12;y--}return y+'-'+String(m).padStart(2,'0')};
     const lbl=k=>{const[y,m]=k.split('-');return MN[m-1]+' '+fd(y)};
     const dim=()=>{let n=NOW.d,x=new Date().getTime();while(jp(new Date(x+864e5)).m===NOW.m){x+=864e5;n++}return n};
@@ -144,8 +144,15 @@
     const dec=async r=>r._e?JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub(r._e)},KEY,ub(r._d)))):r;
     // ---------- state ----------
     let D={},vm=CUR,tab='dash';
+    // ماه مالی: از روز دریافت حقوق تا روز قبل از دریافت حقوق بعد؛ نام ماه = ماه شمسیِ روز شروع
+    let SDC=null;const salDayN=()=>{if(SDC!==null)return SDC;let sd=+localStorage.sday||0;if(!sd){const r=(D.sals||[]).reduce((a,b)=>!a||b.date>a.date?b:a,null);if(r){const q=r.date.split('-').map(Number);sd=J.toJ(q[0],q[1],q[2]).jd}}return SDC=sd||1};
+    const fm=iso=>{const q=String(iso).split('-').map(Number),j=J.toJ(q[0],q[1],q[2]);let y=j.jy,m=j.jm;if(j.jd<Math.min(salDayN(),J.len(y,m))){m--;if(m<1){m=12;y--}}return y+'-'+String(m).padStart(2,'0')};
+    const startOf=k=>{const[y,m]=k.split('-').map(Number),g=J.toG(y,m,Math.min(salDayN(),J.len(y,m)));return new Date(g.gy,g.gm-1,g.gd)};
+    const dueIn=(k,day)=>{const[y,m]=k.split('-').map(Number);let yy=y,mm=m;if(day<Math.min(salDayN(),J.len(y,m))){mm++;if(mm>12){mm=1;yy++}}const g=J.toG(yy,mm,Math.min(day,J.len(yy,mm)));return new Date(g.gy,g.gm-1,g.gd)};
+    const todayD=()=>{const q=(()=>{const d=new Date();return[d.getFullYear(),d.getMonth()+1,d.getDate()]})();return new Date(q[0],q[1]-1,q[2])},daysTo=day=>Math.round((dueIn(CUR,day)-todayD())/864e5);
+    function syncCur(){SDC=null;const n=fm(today());if(n!==CUR){if(vm===CUR)vm=n;CUR=n}}
     const esc=C.esc,OK=C.OK;
-    async function load(){for(const s of S)D[s]=(await DB.all(s)).filter(r=>r&&OK.test(r.id)).map(r=>{const o={};for(const k in r)o[k]=k==='id'?r[k]:esc(r[k]);return o})}
+    async function load(){for(const s of S)D[s]=(await DB.all(s)).filter(r=>r&&OK.test(r.id)).map(r=>{const o={};for(const k in r)o[k]=k==='id'?r[k]:esc(r[k]);return o});syncCur()}
     const p2=n=>String(n).padStart(2,'0'),today=()=>{const d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
     // تاریخ‌ها داخلی میلادی (ISO) ذخیره می‌شوند؛ نمایش و ورود همه‌جا شمسی است
     const jd=(iso,ascii)=>{const q=String(iso||'').split('-').map(Number);if(q.length!==3||q.some(isNaN))return iso||'';const j=J.toJ(q[0],q[1],q[2]),t=j.jy+'/'+p2(j.jm)+'/'+p2(j.jd);return ascii?t:fd(t)};
@@ -155,14 +162,14 @@
     const gm=()=>D.months.find(x=>x.id===vm)||{id:vm,aed:0,irt:0,rate:0,snap:{},arch:0,date:'',trk:1};
     async function ctx(){const m=gm(),rate=m.rate||latestRate();
         if(!m.arch&&m.irt){let ch=Object.keys(m.snap).length;C.snapshot(D.commits,m.irt,rate,m.snap);let fx=0;if(rate)Object.keys(m.snap).forEach(id=>{const c=D.commits.find(x=>x.id===id);if(c&&c.type==='fixed'&&c.cur==='AED'&&m.snap[id]===0){m.snap[id]=C.amount(c,m.irt,rate);fx=1}});if(fx||Object.keys(m.snap).length!==ch){await DB.put('months',m);await load()}}
-        const txs=D.txs.filter(t=>mk(jp(new Date(t.date+'T12:00')))===vm),pays=D.pays.filter(p=>p.month===vm);
+        const txs=D.txs.filter(t=>fm(t.date)===vm),pays=D.pays.filter(p=>p.month===vm);
         const items=Object.keys(m.snap).filter(id=>OK.test(id)).map(id=>{const c=D.commits.find(x=>x.id===id)||{title:'(حذف‌شده)'};
             const paid=pays.filter(p=>p.cid===id).reduce((s,p)=>s+p.amount,0);return{id,title:c.title,amount:m.snap[id],paid,day:c.day||0,aed:c.type==='fixed'&&c.cur==='AED'?c.amount:0}});
         const inc=txs.filter(t=>t.type==='income'),ex=txs.filter(t=>t.type==='expense');
         const other=inc.reduce((s,t)=>s+C.toIRT(t.amount,t.cur,rate),0),varSpent=ex.reduce((s,t)=>s+C.toIRT(t.amount,t.cur,rate),0);
-        const lp=D.lpays.filter(p=>mk(jp(new Date(p.date+'T12:00')))===vm);
-        const loansAmt=m.arch&&m.loans!=null?m.loans:vm<CUR?lp.reduce((s,p)=>s+C.toIRT(p.amount,(D.loans.find(l=>l.id===p.loan)||{}).cur,rate),0):(()=>{const due=l=>C.loanDue(l,vm,CUR,D.lpays.filter(p=>p.loan===l.id),d=>mk(jp(new Date(d+'T12:00'))));return D.loans.filter(due).reduce((s,l)=>s+C.toIRT(l.inst,l.cur,rate),0)+(vm===CUR?D.loans.filter(l=>!due(l)).reduce((s,l)=>s+lp.filter(p=>p.loan===l.id).reduce((x,p)=>x+C.toIRT(p.amount,l.cur,rate),0),0):0)})();
-        const inV=d=>mk(jp(new Date(d+'T12:00')))===vm,dItems=D.debts.filter(d=>d.kind==='owe'&&d.due).map(d=>{const dk=mk(jp(new Date(d.due+'T12:00'))),left=C.debtLeft(d),pd=(d.pays||[]).filter(p=>inV(p.date)).reduce((x,p)=>x+p.amount,0),inc=(dk===vm||(vm===CUR&&dk<vm))&&(left>0||pd>0);return inc?{...d,left,pd,tot:left+pd,irt:C.toIRT(left+pd,d.cur,rate)}:null}).filter(Boolean),debtAmt=m.arch&&m.debts!=null?m.debts:dItems.reduce((x,d)=>x+d.irt,0);
+        const lp=D.lpays.filter(p=>fm(p.date)===vm);
+        const loansAmt=m.arch&&m.loans!=null?m.loans:vm<CUR?lp.reduce((s,p)=>s+C.toIRT(p.amount,(D.loans.find(l=>l.id===p.loan)||{}).cur,rate),0):(()=>{const due=l=>C.loanDue(l,vm,CUR,D.lpays.filter(p=>p.loan===l.id),d=>fm(d));return D.loans.filter(due).reduce((s,l)=>s+C.toIRT(l.inst,l.cur,rate),0)+(vm===CUR?D.loans.filter(l=>!due(l)).reduce((s,l)=>s+lp.filter(p=>p.loan===l.id).reduce((x,p)=>x+C.toIRT(p.amount,l.cur,rate),0),0):0)})();
+        const inV=d=>fm(d)===vm,dItems=D.debts.filter(d=>d.kind==='owe'&&d.due).map(d=>{const dk=fm(d.due),left=C.debtLeft(d),pd=(d.pays||[]).filter(p=>inV(p.date)).reduce((x,p)=>x+p.amount,0),inc=(dk===vm||(vm===CUR&&dk<vm))&&(left>0||pd>0);return inc?{...d,left,pd,tot:left+pd,irt:C.toIRT(left+pd,d.cur,rate)}:null}).filter(Boolean),debtAmt=m.arch&&m.debts!=null?m.debts:dItems.reduce((x,d)=>x+d.irt,0);
         const savAmt=m.arch&&m.sav!=null?m.sav:D.savs.reduce((x,s)=>x+(s.dep||[]).filter(p=>inV(p.date)).reduce((y,p)=>y+C.toIRT(p.amount,s.cur,rate),0),0);
         const dNet=m.arch&&m.dn!=null?m.dn:D.debts.reduce((x,d)=>{const f=q=>C.toIRT(q,d.cur,rate);let v=0;if(d.acct&&inV(d.date))v+=d.kind==='owe'?-f(d.amount):f(d.amount);(d.pays||[]).filter(p=>inV(p.date)).forEach(p=>{if(d.kind==='recv')v-=f(p.amount);else if(!d.due)v+=f(p.amount)});return x+v},0)-D.loans.filter(l=>l.acct&&inV(l.sd)).reduce((x,l)=>x+C.toIRT(l.rcvd||l.total,l.cur,rate),0);
         const sals=D.sals.filter(s=>s.month===vm),rcv=C.received(sals),base=C.salBase(m,rcv),sm=C.summary({irt:base,other,items,varSpent,loans:loansAmt+debtAmt+savAmt+dNet}),isCur=vm===CUR;
@@ -204,7 +211,7 @@
     function closeMenu(){const m=$('#menu');if(m.open)m.close()}
     function pickTab(k){tab=k;closeMenu();render()}
     const st={paid:['پرداخت شد','pos'],partial:['جزئی',''],late:['سررسید گذشته','neg'],unpaid:['پرداخت‌نشده','']};
-    async function render(){if(!D.months)return;await seedCats();const c=await ctx(),{m,sm}=c;$('#mt').textContent=lbl(vm)+(m.arch?' 🔒':'');
+    async function render(){if(!D.months)return;await seedCats();const c=await ctx(),{m,sm}=c;$('#mt').textContent=lbl(vm)+(m.arch?' 🔒':'');document.querySelector('.kicker').textContent=jd(isoD(startOf(vm)))+' تا '+jd(isoD((d=>new Date(d.getFullYear(),d.getMonth(),d.getDate()-1))(startOf(shift(vm,1)))));
         syncDock();
         const card=(k,v,cl='')=>`<div class="card"><div class="k">${k}</div><div class="v ${cl}">${v}</div></div>`;let h='';
         if(tab==='dash'){const inc0=c.base+c.other,pc=inc0>0?Math.round((sm.total+c.varSpent)/inc0*100):0,pend=m.trk?Math.max(0,m.irt-c.rcv):0;
@@ -216,9 +223,9 @@
             const ac=D.accts.map(a=>`<div class="row"><span>${a.name} (${a.cur==='AED'?'درهم':'تومان'})</span><b>${fa(bal(a))}</b></div>${locked(a)?`<div class="row" style="padding:4px 0"><span class="k">قابل خرج (بدون پس‌انداز)</span><b class="k">${fa(bal(a)-locked(a))}</b></div>`:''}`).join('');h+=`<div class="card"><b>موجودی حساب‌ها</b>${ac||'<div class="k">حسابی تعریف نشده</div>'}</div>`}
         if(tab==='inc')h=(sc=>`<div class="card"><b>حقوق این ماه</b><div class="row"><span>نوع حقوق</span><b>${sc==='AED'?'درهمی':'تومانی'}</b></div><div class="row"><span>مبلغ حقوق</span><b>${(m.aed||m.irt)?fa(sc==='AED'?m.aed:m.irt)+(sc==='AED'?' درهم':' تومان'):'ثبت نشده'}</b></div>${sc==='AED'&&m.aed?`<div class="row"><span>نرخ ارز</span><b>${m.rate?fa(m.rate):'ثبت نشده'}</b></div><div class="row"><span>حقوق تومانی</span><b>${m.irt?fa(m.irt):'—'}</b></div>${m.irt?'':'<div class="k">نرخ ارز را ثبت کنید یا هنگام دریافت حقوق وارد کنید تا حقوق تومانی و پول آزاد محاسبه شود.</div>'}`:''}
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${m.arch?'':`<button class="b" onclick="setSal()">${(m.irt||m.aed)?'ویرایش حقوق':'ثبت حقوق'}</button>${sc==='AED'&&m.aed?`<button class="b s" onclick="setRate()">ثبت نرخ ارز</button>`:''}`}<button class="b s" onclick="arch()">${m.arch?'بازگشایی ماه':'بایگانی ماه'}</button></div></div>`)(scurOf(m))+salCard(c)+ratesCard();
-        if(tab==='com')h=c.items.map(i=>{const late=vm===CUR&&i.day&&NOW.d>i.day,s=st[C.status(i.amount,i.paid,late)];return`<div class="card"><div class="row" style="border:0"><b>${i.title}</b><span class="tag ${s[1]}">${s[0]}</span></div><div class="k">${i.aed?fa(i.aed)+' درهم ≈ ':''}مبلغ ${fa(i.amount)} · پرداخت‌شده ${fa(i.paid)} · مانده ${fa(Math.max(0,i.amount-i.paid))}</div>${i.aed&&!c.rate?'<div class="k neg">نرخ درهم ثبت نشده؛ از منو ← حقوق یا نرخ ارز، نرخ را وارد کنید.</div>':''}<div style="margin-top:8px"><button class="b" onclick="pay('${i.id}',${Math.max(0,i.amount-i.paid)})">ثبت پرداخت</button></div></div>`}).join('')+
+        if(tab==='com')h=c.items.map(i=>{const late=vm===CUR&&i.day&&daysTo(i.day)<0,s=st[C.status(i.amount,i.paid,late)];return`<div class="card"><div class="row" style="border:0"><b>${i.title}</b><span class="tag ${s[1]}">${s[0]}</span></div><div class="k">${i.aed?fa(i.aed)+' درهم ≈ ':''}مبلغ ${fa(i.amount)} · پرداخت‌شده ${fa(i.paid)} · مانده ${fa(Math.max(0,i.amount-i.paid))}</div>${i.aed&&!c.rate?'<div class="k neg">نرخ درهم ثبت نشده؛ از منو ← حقوق یا نرخ ارز، نرخ را وارد کنید.</div>':''}<div style="margin-top:8px"><button class="b" onclick="pay('${i.id}',${Math.max(0,i.amount-i.paid)})">ثبت پرداخت</button></div></div>`}).join('')+
             `<h4>تعریف تعهدات</h4>`+D.commits.map(x=>`<div class="row"><span>${x.title} ${x.type==='pct'?fd(x.pct)+'٪':fa(x.amount)+(x.cur==='AED'?' درهم':' تومان')}</span><span><button class="b s" onclick="addCom('${x.id}')">✎</button> <button class="b s" onclick="delCom('${x.id}')">حذف</button></span></div>`).join('');
-        if(tab==='tx'){const all=[...c.txs.map(t=>({...t,k:'t'})),...c.sals.map(x=>({...x,k:'s',type:'sal',title:'دریافت حقوق',cur:'IRT'})),...c.pays.map(p=>({...p,k:'p',type:'pay',title:'پرداخت تعهد: '+(D.commits.find(x=>x.id===p.cid)||{}).title,cur:'IRT',date:p.date})),...D.lpays.filter(p=>mk(jp(new Date(p.date+'T12:00')))===vm).map(p=>{const l=D.loans.find(x=>x.id===p.loan)||{};return{...p,k:'l',type:'pay',title:(p.early?'تسویه وام: ':'قسط وام: ')+l.title,cur:l.cur||'IRT'}}),...D.debts.flatMap(d=>(d.pays||[]).map((p,i)=>({...p,k:'d',did:d.id,pid:p.id||'i'+i,type:d.kind==='owe'?'pay':'sal',title:(d.kind==='owe'?'پرداخت بدهی: ':'دریافت طلب: ')+d.who,cur:d.cur}))).filter(p=>mk(jp(new Date(p.date+'T12:00')))===vm),...D.loans.filter(l=>l.acct&&mk(jp(new Date(l.sd+'T12:00')))===vm).map(l=>({id:l.id,k:'n',lid:l.id,type:'sal',title:'وام جدید: '+l.title,amount:l.rcvd||l.total,cur:l.cur,date:l.sd,ts:l.ts,acct:l.acct})),...D.debts.filter(d=>d.acct&&mk(jp(new Date(d.date+'T12:00')))===vm).map(d=>({id:d.id,k:'c',did:d.id,type:d.kind==='owe'?'sal':'pay',title:(d.kind==='owe'?'بدهی جدید: ':'طلب جدید: ')+d.who,amount:d.amount,cur:d.cur,date:d.date,ts:d.ts,acct:d.acct}))].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(b.ts||0)-(a.ts||0)),ba=balAfter(),
+        if(tab==='tx'){const all=[...c.txs.map(t=>({...t,k:'t'})),...c.sals.map(x=>({...x,k:'s',type:'sal',title:'دریافت حقوق',cur:'IRT'})),...c.pays.map(p=>({...p,k:'p',type:'pay',title:'پرداخت تعهد: '+(D.commits.find(x=>x.id===p.cid)||{}).title,cur:'IRT',date:p.date})),...D.lpays.filter(p=>fm(p.date)===vm).map(p=>{const l=D.loans.find(x=>x.id===p.loan)||{};return{...p,k:'l',type:'pay',title:(p.early?'تسویه وام: ':'قسط وام: ')+l.title,cur:l.cur||'IRT'}}),...D.debts.flatMap(d=>(d.pays||[]).map((p,i)=>({...p,k:'d',did:d.id,pid:p.id||'i'+i,type:d.kind==='owe'?'pay':'sal',title:(d.kind==='owe'?'پرداخت بدهی: ':'دریافت طلب: ')+d.who,cur:d.cur}))).filter(p=>fm(p.date)===vm),...D.loans.filter(l=>l.acct&&fm(l.sd)===vm).map(l=>({id:l.id,k:'n',lid:l.id,type:'sal',title:'وام جدید: '+l.title,amount:l.rcvd||l.total,cur:l.cur,date:l.sd,ts:l.ts,acct:l.acct})),...D.debts.filter(d=>d.acct&&fm(d.date)===vm).map(d=>({id:d.id,k:'c',did:d.id,type:d.kind==='owe'?'sal':'pay',title:(d.kind==='owe'?'بدهی جدید: ':'طلب جدید: ')+d.who,amount:d.amount,cur:d.cur,date:d.date,ts:d.ts,acct:d.acct}))].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(b.ts||0)-(a.ts||0)),ba=balAfter(),
                 an=id=>(D.accts.find(y=>y.id===id)||{}).name,TN={income:'درآمد',expense:'هزینه',transfer:'انتقال بین حساب‌ها',exchange:'تبدیل ارز'},
                 kind=t=>t.type==='income'||t.type==='sal'?'inc':t.type==='expense'||t.type==='pay'?'exp':'oth',
                 tm=t=>t.ts?fd(new Date(t.ts).toTimeString().slice(0,5)):'',
@@ -236,8 +243,8 @@
                 (days.map(d=>`<div class="dg"><div class="dh"><span>${jd(d)}</span><span>${fd(all.filter(t=>t.date===d).length)} تراکنش</span></div>${all.filter(t=>t.date===d).map(card).join('')}</div>`).join('')||'<div class="card k">تراکنشی برای این ماه ثبت نشده.</div>')}
         if(tab==='loan')h=D.loans.map(l=>{const ps=D.lpays.filter(p=>p.loan===l.id).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(b.ts||0)-(a.ts||0)),paid=ps.reduce((s,p)=>s+p.amount,0),cnt=ps.filter(p=>!p.early).length,left=l.settled?0:Math.max(0,l.n-cnt),u=l.cur==='AED'?'درهم':'تومان',
                 dd=!l.settled&&l.day?loanDays(l):null,st=l.settled?['تسویه شد','pos']:dd!==null&&dd<0?['سررسید گذشته','neg']:dd!==null&&dd<=3?['نزدیک سررسید','warn']:['فعال',''],
-                due=(()=>{if(!l.day)return'';const y=+vm.slice(0,4),m=+vm.slice(5),g=J.toG(y,m,Math.min(l.day,J.len(y,m)));return g.gy+'-'+p2(g.gm)+'-'+p2(g.gd)})(),
-                paidNow=ps.some(p=>!p.early&&mk(jp(new Date(p.date+'T12:00')))===vm),pc=l.n?Math.min(100,Math.round(cnt/l.n*100)):0,it=(k,v)=>`<div><div class="k">${k}</div><b>${v}</b></div>`;
+                due=l.day?isoD(dueIn(vm,l.day)):'',
+                paidNow=ps.some(p=>!p.early&&fm(p.date)===vm),pc=l.n?Math.min(100,Math.round(cnt/l.n*100)):0,it=(k,v)=>`<div><div class="k">${k}</div><b>${v}</b></div>`;
             return`<div class="card"><div class="row" style="border:0;padding-top:0"><b style="font-size:16px">${l.title}</b><span class="tag ${st[1]}">${st[0]}</span></div>
   <div class="ln-g">${it('سررسید این ماه',l.settled||!due?'—':jd(due)+(paidNow?'<div class="pos" style="font-size:12px;font-weight:700">✓ پرداخت شد</div>':''))}${it('شروع وام',l.sd?jd(l.sd):'—')}${it('پایان وام',(l.sd&&l.n&&l.day)?jd(loanEnd(l)):'—')}${it('مبلغ قسط',fa(l.inst)+' '+u)}${it('مبلغ کل',fa(l.total)+' '+u)}${it('مانده بدهی',fa(Math.max(0,l.total-paid))+' '+u)}${it('پرداخت‌شده',fd(cnt)+' قسط')}${it('باقی‌مانده',fd(left)+' قسط')}</div>
   <div class="bar"><i style="width:${pc}%"></i></div>
@@ -258,7 +265,7 @@
         if(tab==='rep'){const keys=RG==='y'?Array.from({length:12},(_,i)=>vm.split('-')[0]+'-'+String(i+1).padStart(2,'0')):Array.from({length:RG},(_,i)=>shift(vm,i-RG+1)),ms=keys.map(mstat),lb=keys.map(k=>fd(+k.split('-')[1]));LAST=ms;
             const leg=a=>`<div class="k">${a.map(([t,cl])=>`<span style="color:${cl}">■</span> ${t}`).join(' &nbsp; ')}</div>`,sec=(t,b)=>`<div class="card"><b>${t}</b>${b}</div>`;
             const rows=(o,mx)=>Object.entries(o).map(([k,v])=>`<div style="margin-top:8px"><div class="row" style="border:0;padding:0"><span>${k}</span><span>${fa(v)}</span></div><div class="bar"><i style="width:${Math.min(100,v/(mx||1)*100)}%"></i></div></div>`).join('')||'<div class="k">—</div>';
-            const ks=new Set(keys),cs={};D.txs.filter(t=>t.type==='expense').forEach(t=>{const mm=mk(jp(new Date(t.date+'T12:00')));if(!ks.has(mm))return;const n=t.cat||'سایر',rt=(D.months.find(x=>x.id===mm)||{}).rate||0;cs[n]=(cs[n]||0)+C.toIRT(t.amount,t.cur,rt)});
+            const ks=new Set(keys),cs={};D.txs.filter(t=>t.type==='expense').forEach(t=>{const mm=fm(t.date);if(!ks.has(mm))return;const n=t.cat||'سایر',rt=(D.months.find(x=>x.id===mm)||{}).rate||0;cs[n]=(cs[n]||0)+C.toIRT(t.amount,t.cur,rt)});
             const sm2=a=>ms.reduce((x,y)=>x+y[a],0),dm=x=>(D.months.find(y=>y.id===x.k)||{}).arch?' 🔒':'';
             const rs=D.rates.slice().sort((a,b)=>a.date<b.date?-1:1),cb=catSpent(c);
             h=`<div class="card"><div style="display:flex;gap:6px;flex-wrap:wrap">${[['3','۳ ماه'],['6','۶ ماه'],['12','۱۲ ماه'],['y','سال '+fd(vm.split('-')[0])]].map(([v,t])=>`<button class="b ${String(RG)===v?'':'s'}" onclick="setRG('${v}')">${t}</button>`).join('')}</div><div class="k">${lbl(keys[0])} تا ${lbl(keys[11<keys.length?11:keys.length-1])} · مبالغ به تومان (ارز پایه)</div></div>`+
@@ -316,7 +323,7 @@
     function quick(id){const t=D.txs.find(x=>x.id===id)||{};form(id?'ویرایش تراکنش':'ثبت سریع',[{k:'type',l:'نوع',v:t.type,o:[['expense','هزینه'],['income','درآمد']]},{k:'title',l:'عنوان',v:t.title},{k:'amount',l:'مبلغ',t:'n',v:t.amount},{k:'cur',l:'ارز',v:t.cur,o:[['IRT','تومان'],['AED','درهم']]},{k:'cat',l:'دسته',v:t.cat,o:[['','سایر'],...[...new Set([...catNames(),...(t.cat?[t.cat]:[])])].map(n=>[n,n])]},
         {k:'acct',l:'حساب',v:t.acct,o:[['','—'],...D.accts.map(a=>[a.id,a.name])]},{k:'date',l:'تاریخ',t:'date',v:t.date||today()}],async o=>{await DB.put('txs',{...t,...o,id:id||uid(),amount:num(o.amount)});await load()})}
     let RG=6,LAST=[];const setRG=v=>{RG=v==='y'?'y':+v;render()};
-    function mstat(k){const m=D.months.find(x=>x.id===k)||{aed:0,irt:0,rate:0},rt=m.rate||0,inM=d=>mk(jp(new Date(d+'T12:00')))===k;
+    function mstat(k){const m=D.months.find(x=>x.id===k)||{aed:0,irt:0,rate:0},rt=m.rate||0,inM=d=>fm(d)===k;
         const cp=D.pays.filter(p=>p.month===k).reduce((s,p)=>s+p.amount,0),lp=D.lpays.filter(p=>inM(p.date)).reduce((s,p)=>s+C.toIRT(p.amount,(D.loans.find(l=>l.id===p.loan)||{}).cur,rt),0)+D.debts.filter(d=>d.kind==='owe').reduce((s,d)=>s+(d.pays||[]).filter(p=>inM(p.date)).reduce((x,p)=>x+C.toIRT(p.amount,d.cur,rt),0),0);
         return{k,aed:m.aed,irt:m.irt,rate:rt,...C.monthStat({m,tx:D.txs.filter(t=>inM(t.date)),cp,lp,rcv:C.received(D.sals.filter(x=>x.month===k))})}}
     function chart(kind,labels,series,cols){const W=320,H=150,p=18,all=series.flat(),hi=Math.max(1,...all),lo=Math.min(0,...all),Y=v=>p+(hi-v)/(hi-lo)*(H-2*p),n=labels.length,bw=(W-20)/n;
@@ -347,12 +354,10 @@
         const known=!!sd;sd=sd||1;const at=(y,m)=>{y+=Math.floor((m-1)/12);m=((m-1)%12+12)%12+1;const g=J.toG(y,m,Math.min(sd,J.len(y,m)));return new Date(g.gy,g.gm-1,g.gd)};
         let start=at(tj.jy,tj.jm);if(start>T)start=at(tj.jy,tj.jm-1);const sj=J.toJ(start.getFullYear(),start.getMonth()+1,start.getDate()),next=at(sj.jy,sj.jm+1);
         return{start,next,end:new Date(next.getFullYear(),next.getMonth(),next.getDate()-1),sd,known,auto}}
-    function setSalDay(){form('روز دریافت حقوق',[{k:'d',l:'روز ماه شمسی (۱ تا ۳۱)؛ خالی = خودکار از آخرین دریافت',t:'n',v:localStorage.sday||''}],o=>{const d=num(o.d);if(d&&(d<1||d>31))return alert('روز نامعتبر است');if(d)localStorage.sday=d;else delete localStorage.sday})}
+    function setSalDay(){form('روز دریافت حقوق',[{k:'d',l:'روز ماه شمسی (۱ تا ۳۱)؛ خالی = خودکار از آخرین دریافت',t:'n',v:localStorage.sday||''}],o=>{const d=num(o.d);if(d&&(d<1||d>31))return alert('روز نامعتبر است');if(d)localStorage.sday=d;else delete localStorage.sday;syncCur()})}
     function fcHtml(c){const f=c.fc,p=c.fp;return(f.ok?`<div class="row"><span>میانگین هزینه روزانه</span><b>${fa(f.avg)}</b></div><div class="row"><span>روز مانده تا پایان ماه مالی</span><b>${fd(f.remaining)} روز</b></div><div class="row"><span>پیش‌بینی هزینه آینده</span><b>${fa(f.future)}</b></div><div class="row"><span>پیش‌بینی مانده پایان ماه مالی</span><b class="${f.end<0?'neg':'pos'}">${fa(f.end)}</b></div>`:'<div class="k">داده کافی نیست (فقط ماه جاری، حداقل ۳ روز از شروع ماه مالی)</div>')+(p?`<div class="k" style="margin-top:8px">پایان ماه مالی: <b>${jd(isoD(p.end))}</b> — روز قبل از دریافت حقوق (${p.known?'روز '+fd(p.sd)+' هر ماه'+(p.auto?'، خودکار':''):'روز حقوق تنظیم نشده؛ پایان ماه شمسی'}) <button class="b s" style="min-height:32px;padding:4px 10px" onclick="setSalDay()">تغییر</button></div>`:'')}
     function loanEnd(l){const q=l.sd.split('-').map(Number),j=J.toJ(q[0],q[1],q[2]);let m=j.jm+l.n-1,y=j.jy;y+=Math.floor((m-1)/12);m=(m-1)%12+1;const g=J.toG(y,m,Math.min(l.day,J.len(y,m)));return g.gy+'-'+p2(g.gm)+'-'+p2(g.gd)}
-    function loanDueDate(l){const t=today().split('-').map(Number),tj=J.toJ(t[0],t[1],t[2]);
-        for(let k=0;k<2;k++){let y=tj.jy,m=tj.jm+k;if(m>12){m-=12;y++}if(k===0&&D.lpays.some(p=>p.loan===l.id&&mk(jp(new Date(p.date+'T12:00')))===CUR))continue;
-            const g=J.toG(y,m,Math.min(l.day,J.len(y,m)));return new Date(g.gy,g.gm-1,g.gd)}return null}
+    function loanDueDate(l){const paid=D.lpays.some(p=>p.loan===l.id&&fm(p.date)===CUR);return dueIn(paid?shift(CUR,1):CUR,l.day)}
     const NTS='https://ntfy.sh';let NFAIL=0;
     const ntPost=o=>fetch(NTS,{method:'POST',body:JSON.stringify({topic:localStorage.nt,title:'مالی من',...o})}).then(r=>{if(!r.ok)throw 0});
     async function scheduleNtfy(){if(localStorage.ne!=='1'||!localStorage.nt||!D.loans||Date.now()<NFAIL)return;const now=Date.now(),max=now+71*36e5;let st={};try{st=JSON.parse(localStorage.nsch||'{}')}catch(e){}
@@ -364,9 +369,7 @@
     function ntEnable(){if(!localStorage.nt){const a=new Uint8Array(12);crypto.getRandomValues(a);localStorage.nt='fin-'+Array.from(a,x=>x.toString(36).padStart(2,'0')).join('')}localStorage.ne='1';NFAIL=0;scheduleNtfy().catch(()=>0);render()}
     function ntDisable(){localStorage.ne='0';render()}
     async function ntTest(){try{await ntPost({message:'پیام آزمایشی ✔ اعلان‌ها درست کار می‌کنند',priority:5,tags:['white_check_mark']});alert('پیام به سرور ntfy رسید. اگر در لیست اپ ntfy دیده می‌شود ولی اعلان و صدا نیامد، مشکل از تنظیمات اعلان گوشی است (راهنمای زیر همان کارت). اگر در لیست هم نیست، نام موضوع را دقیقاً با نام بالا مقایسه کنید.')}catch(e){alert('ارسال نشد؛ اتصال اینترنت را بررسی کنید.')}}
-    function loanDays(l){const t=today().split('-').map(Number),tj=J.toJ(t[0],t[1],t[2]),T=Date.UTC(t[0],t[1]-1,t[2]);
-        for(let k=0;k<2;k++){let y=tj.jy,m=tj.jm+k;if(m>12){m-=12;y++}if(k===0&&D.lpays.some(p=>p.loan===l.id&&mk(jp(new Date(p.date+'T12:00')))===CUR))continue;
-            const g=J.toG(y,m,Math.min(l.day,J.len(y,m)));return Math.round((Date.UTC(g.gy,g.gm-1,g.gd)-T)/864e5)}return null}
+    function loanDays(l){return Math.round((loanDueDate(l)-todayD())/864e5)}
     async function loanAlarm(l,n){const o={body:n===1?'فردا سررسید قسط وام است ⏰':'دو روز تا سررسید قسط وام مانده است',icon:'icon.svg',tag:'loan-'+l.id+'-'+n+'-'+new Date().getHours(),vibrate:[500,150,500,150,900],requireInteraction:true,renotify:true};
         if(!document.hidden)beep(n===1?3:1);
         if(localStorage.ne!=='1'&&'Notification'in window&&Notification.permission==='granted'){const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();try{reg?reg.showNotification('مالی من',o):new Notification('مالی من',o)}catch(e){}}}
@@ -379,8 +382,8 @@
         const o={body:fd(al.length)+' یادآوری مالی دارید؛ برنامه را باز کنید',icon:'icon.svg',tag:'fin'},reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();try{reg?reg.showNotification('مالی من',o):new Notification('مالی من',o)}catch(e){}}
     let BN=[];const catSpent=c=>{const o={};c.ex.forEach(t=>{const k=t.cat||'سایر';o[k]=(o[k]||0)+C.toIRT(t.amount,t.cur,c.rate)});return o};
     const latestRate=()=>{const L=a=>a.slice().sort((x,y)=>y.date<x.date?-1:1)[0],man=L(D.rates.filter(x=>!x.auto)),au=localStorage.ar==='1'?L(D.rates.filter(x=>x.auto)):null;return(man||au||{}).rate||0};
-    function alerts(c){const a=[];if(vm===CUR){c.items.forEach(i=>{if(i.day&&NOW.d>i.day&&i.paid<i.amount)a.push('⚠️ تعهد «'+i.title+'» سررسیدش گذشته')});
-        D.loans.filter(l=>!l.settled&&l.day).forEach(l=>{if(!D.lpays.some(p=>p.loan===l.id&&mk(jp(new Date(p.date+'T12:00')))===CUR)){if(NOW.d>l.day)a.push('⚠️ قسط «'+l.title+'» عقب افتاده');else if(l.day-NOW.d<=3)a.push('⏰ قسط «'+l.title+'» تا '+fd(l.day-NOW.d)+' روز دیگر')}});
+    function alerts(c){const a=[];if(vm===CUR){c.items.forEach(i=>{if(i.day&&daysTo(i.day)<0&&i.paid<i.amount)a.push('⚠️ تعهد «'+i.title+'» سررسیدش گذشته')});
+        D.loans.filter(l=>!l.settled&&l.day).forEach(l=>{if(!D.lpays.some(p=>p.loan===l.id&&fm(p.date)===CUR)){const dt=daysTo(l.day);if(dt<0)a.push('⚠️ قسط «'+l.title+'» عقب افتاده');else if(dt<=3)a.push('⏰ قسط «'+l.title+'» تا '+fd(dt)+' روز دیگر')}});
         {const q=today().split('-').map(Number);if(Math.round((finPeriod().end-new Date(q[0],q[1]-1,q[2]))/864e5)<=2)a.push('📅 پایان ماه مالی نزدیک است؛ بایگانی کنید')}}
         const cs=catSpent(c);D.budgets.forEach(b=>{const t=C.bstat(cs[b.name]||0,b.limit);if(t==='over')a.push('🔴 بودجه «'+b.name+'» عبور کرد');else if(t==='warn')a.push('🟠 بودجه «'+b.name+'» نزدیک سقف است')});
         if(!localStorage.lastBkT||Date.now()-localStorage.lastBkT>30*864e5)a.push('💾 بیش از ۳۰ روز از آخرین بکاپ گذشته');return a}
